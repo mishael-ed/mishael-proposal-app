@@ -378,9 +378,11 @@ export async function updateRecipient(id: string, body: Record<string, unknown>,
 
   const intake = { ...p.intake, client_name: name, client_email: email };
   const run = await Run.start(store, p.id, "update_recipient", user.email);
-  const saved = await store.updateProposal(p.id, p.version, { intake, ...contentChangePatch(p) });
+  const changed = name !== p.intake.client_name || email !== p.intake.client_email;
+  const confirmed = body.confirm_email === true ? email : p.confirmed_email;
+  const saved = await store.updateProposal(p.id, p.version, { intake, confirmed_email: confirmed, ...(changed ? contentChangePatch(p) : {}) });
   if (!saved) throw await run.fail(conflict());
-  await run.succeed("Client name/email updated");
+  await run.succeed(body.confirm_email === true ? `Client name/email saved; ${user.name} confirmed the address ${email} is correct` : "Client name/email updated");
   return saved;
 }
 

@@ -139,6 +139,8 @@ export interface Proposal {
   delivery: Delivery | null;
   /** Counts deliberate resends, so each gets its own idempotency key. */
   send_attempt?: number;
+  /** A recipient address that looked like a typo and was confirmed as correct. */
+  confirmed_email?: string | null;
   history?: KeptVersion[];
   /** The client link was turned off. */
   revoked?: { at: string; by: string; reason: string } | null;

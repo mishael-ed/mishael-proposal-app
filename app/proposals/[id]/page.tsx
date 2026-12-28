@@ -10,6 +10,7 @@ import { Button, Card, ErrorBox, Field, inputCls } from "@/components/ui";
 import { useUser } from "@/components/useUser";
 import { api, fmtTime, STATUS_LABEL, type ApiError } from "@/lib/client";
 import { renderClientEmail } from "@/lib/email-template";
+import { suggestEmail } from "@/lib/email-hint";
 import { blockingIssues, formatCallDate, proposalTitle } from "@/lib/sections";
 import type { Proposal, ProposalEvent, Role, SectionKey } from "@/lib/types";
 
@@ -440,13 +441,28 @@ function Recipient({ p, busy, act }: { p: Proposal; busy: string | null; act: Ac
   const [name, setName] = useState(p.intake.client_name ?? "");
   const [email, setEmail] = useState(p.intake.client_email ?? "");
   const changed = name !== (p.intake.client_name ?? "") || email !== (p.intake.client_email ?? "");
+  const hint = suggestEmail(email);
+  const save = (extra: object = {}) => act("recipient", "Couldn't update the recipient", `/api/proposals/${p.id}/recipient`, "PATCH", { client_name: name, client_email: email, ...extra });
   return (
     <div className="space-y-2">
       <p className="text-xs font-semibold text-stone-700">Recipient</p>
       <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Client name" className={inputCls} />
       <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="client@company.com" type="email" className={inputCls} />
+      {hint && p.confirmed_email !== email && (
+        <div className="mt-1 rounded-md bg-amber-50 p-2 text-xs text-amber-900">
+          Did you mean <strong>{hint}</strong>?
+          <div className="mt-1 flex gap-2">
+            <button type="button" className="underline" onClick={() => setEmail(hint)}>
+              Use it
+            </button>
+            <button type="button" className="underline" onClick={() => save({ confirm_email: true })}>
+              No, what I typed is correct
+            </button>
+          </div>
+        </div>
+      )}
       {changed && (
-        <Button variant="secondary" busy={busy === "recipient"} onClick={() => act("recipient", "Couldn't update the recipient", `/api/proposals/${p.id}/recipient`, "PATCH", { client_name: name, client_email: email })}>
+        <Button variant="secondary" busy={busy === "recipient"} onClick={() => save()}>
           Save recipient
         </Button>
       )}

@@ -1,5 +1,6 @@
 // Proposal structure (adapted from assets/proposal-template.md) and the deterministic parts of it.
 // Pure: safe to import from client components.
+import { suggestEmail } from "./email-hint";
 import { isFiller, placeholderProblem, unconfirmed } from "./checks";
 import { FIELD_LABELS, hasMarkup, NAME_FIELDS, todayInLagos } from "./intake";
 import { pricingProblem } from "./money";
@@ -132,9 +133,12 @@ export interface BlockingIssue {
 }
 
 /** Everything that must be resolved before a proposal can go to an approver. */
-export function blockingIssues(p: Pick<Proposal, "intake" | "sections"> & { supporting_material?: string | null }): BlockingIssue[] {
+export function blockingIssues(p: Pick<Proposal, "intake" | "sections"> & { supporting_material?: string | null; confirmed_email?: string | null }): BlockingIssue[] {
   const issues: BlockingIssue[] = [];
   if (!p.intake.client_email) issues.push({ message: "Client email is missing, so the proposal can't be delivered." });
+  const to = p.intake.client_email;
+  const hint = to ? suggestEmail(to) : null;
+  if (hint && p.confirmed_email !== to) issues.push({ message: `Check the client email: did you mean ${hint}? Correct it, or confirm it is right.` });
   const headerGaps = findGaps(proposalMarkdown({ intake: p.intake, sections: [] }));
   for (const g of headerGaps) issues.push({ message: `Header needs: ${g}` });
   for (const key of NAME_FIELDS) {
