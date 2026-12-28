@@ -346,6 +346,14 @@ function NextStep({ p, role, issues, busy, act, appStatus }: { p: Proposal; role
           {p.status === "sending" ? "Retry delivery (won't double-send)" : exportMode ? "Finalise document & prepare email" : "Send to client"}
         </Button>
         {exportMode && <p className="mt-2 text-xs text-stone-500">Email sending is off on this server: you&apos;ll get the email to send from your own mailbox.</p>}
+        {p.status === "approved" && (
+          <details className="mt-3 text-xs">
+            <summary className="cursor-pointer text-stone-600">Change the client name or email (needs approval again)</summary>
+            <div className="mt-2">
+              <Recipient p={p} busy={busy} act={act} />
+            </div>
+          </details>
+        )}
       </Card>
     );
   }

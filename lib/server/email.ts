@@ -7,6 +7,13 @@ export const emailMode = (): "email" | "export" => (config.resendKey() ? "email"
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
+/** The refusals a person can fix themselves, said in words they can act on. */
+export function plainReason(response: string) {
+  if (/testing email address|example\.com/i.test(response)) return " The client address is a made-up example address. Change it to a real one and get it approved again.";
+  if (/only send testing emails|verify a domain/i.test(response)) return " The email service is in test mode and only delivers to the account owner's address, until the company verifies its own domain.";
+  return "";
+}
+
 /**
  * Sends through Resend. The idempotency key is derived from the approved content, so a retry
  * after a timeout (or a rerun after a crash) can't send the client a second copy.
@@ -21,6 +28,7 @@ export async function sendEmail(args: { to: string; subject: string; body: strin
     .join("")}</div>`;
 
   let lastErr = "";
+  let reason = "";
   for (let attempt = 1; attempt <= 2; attempt++) {
     let res: Response;
     try {
@@ -56,7 +64,8 @@ export async function sendEmail(args: { to: string; subject: string; body: strin
       throw new AppError("email_bad_response", "The email service accepted the request but returned no message id.", 502, { step: "email", detail: text.slice(0, 300) });
     }
     lastErr = `HTTP ${res.status}: ${text.slice(0, 300)}`;
+    reason = plainReason(text);
     if (res.status < 500 && res.status !== 429) break; // our request is wrong; retrying won't help
   }
-  throw new AppError("email_failed", "The email to the client could not be sent. Nothing was delivered.", 502, { step: "email", detail: lastErr });
+  throw new AppError("email_failed", `The email to the client could not be sent. Nothing was delivered.${reason}`, 502, { step: "email", detail: lastErr });
 }
