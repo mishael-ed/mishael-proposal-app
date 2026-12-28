@@ -22,6 +22,9 @@ export const config = {
   resendKey: () => env("RESEND_API_KEY"),
   emailFrom: () => env("EMAIL_FROM") ?? "Koya Talent Proposals <onboarding@resend.dev>",
 
+  /** Before real client use: every email goes to this address instead of the client. Remove to go live. */
+  emailRedirect: () => env("EMAIL_REDIRECT_TO"),
+
   appUsers: () => env("APP_USERS"),
   sessionSecret: () => env("SESSION_SECRET"),
 

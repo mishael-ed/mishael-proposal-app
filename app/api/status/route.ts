@@ -18,6 +18,7 @@ export async function GET() {
       model: config.model(),
       storage,
       email: emailMode(),
+      email_redirect: config.emailRedirect(),
       failure_drills: config.failureDrills(),
     });
   } catch (e) {

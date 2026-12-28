@@ -75,6 +75,8 @@ export interface Approval {
 export interface Delivery {
   mode: "email" | "export";
   to: string;
+  /** Set when the email went somewhere other than the client (test setup). */
+  redirected_to?: string | null;
   subject: string;
   body: string;
   public_url: string;

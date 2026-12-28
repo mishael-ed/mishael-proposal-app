@@ -458,8 +458,10 @@ export async function send(id: string, body: Record<string, unknown>, origin: st
     run.at("email");
     maybeDrill(drill, "email");
     let messageId: string | null = null;
+    const redirect = attachment ? config.emailRedirect() : null;
+    const recipient = redirect ?? current.intake.client_email!;
     if (attachment) {
-      messageId = (await sendEmail({ to: current.intake.client_email!, subject, body: emailBody, idempotencyKey: `proposal-${current.id}-${hash.slice(0, 32)}`, attachment })).id;
+      messageId = (await sendEmail({ to: recipient, subject, body: emailBody, idempotencyKey: `proposal-${current.id}-${hash.slice(0, 32)}`, attachment })).id;
       delivered = true;
     }
 
@@ -467,12 +469,12 @@ export async function send(id: string, body: Record<string, unknown>, origin: st
     maybeDrill(drill, "record");
     const done = await store.updateProposal(current.id, current.version, {
       status: mode === "email" ? "sent" : "exported",
-      delivery: { mode, to: current.intake.client_email!, subject, body: emailBody, public_url: url, message_id: messageId, delivered_at: new Date().toISOString() },
+      delivery: { mode, to: current.intake.client_email!, redirected_to: redirect, subject, body: emailBody, public_url: url, message_id: messageId, delivered_at: new Date().toISOString() },
       last_error: null,
     });
     if (!done) throw conflict();
     const logProblem = await run.succeed(
-      mode === "email" ? `Emailed to ${current.intake.client_email} (message ${messageId})` : `Final document published; email prepared for manual sending`,
+      mode === "email" ? `Emailed to ${recipient}${redirect ? ` instead of ${current.intake.client_email} (test setup)` : ""} (message ${messageId})` : `Final document published; email prepared for manual sending`,
       { mode, message_id: messageId, url },
     );
     return { proposal: done, already: false, log_warning: logProblem };

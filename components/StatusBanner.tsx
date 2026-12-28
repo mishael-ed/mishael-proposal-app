@@ -7,6 +7,7 @@ interface Status {
   model: string;
   storage: string;
   email: "email" | "export";
+  email_redirect: string | null;
   failure_drills: boolean;
 }
 
@@ -23,6 +24,7 @@ export function StatusBanner() {
   if (s.storage === "file") notes.push({ tone: "bg-stone-200 text-stone-800", text: "Local storage (.data/store.json). Development only." });
   if (s.storage === "not_configured") notes.push({ tone: "bg-red-100 text-red-900", text: "The proposal log (database) is not configured." });
   if (s.email === "export") notes.push({ tone: "bg-amber-100 text-amber-900", text: "Email sending is off. Approved proposals are published and the email is prepared for you to send." });
+  if (s.email === "email" && s.email_redirect) notes.push({ tone: "bg-amber-100 text-amber-900", text: `Test setup: every client email goes to ${s.email_redirect}, not to the client.` });
   if (s.failure_drills) notes.push({ tone: "bg-sky-100 text-sky-900", text: "Failure drills are ON (demo mode)." });
   if (!notes.length) return null;
   return (

@@ -18,6 +18,7 @@ interface Loaded {
 }
 interface AppStatus {
   email: "email" | "export";
+  email_redirect: string | null;
   failure_drills: boolean;
 }
 
@@ -335,6 +336,7 @@ function NextStep({ p, role, issues, busy, act, appStatus }: { p: Proposal; role
         <div className="mt-3 rounded-md border border-stone-200 bg-stone-50 p-3 text-xs">
           <p>
             <strong>To:</strong> {p.intake.client_email}
+            {!exportMode && appStatus?.email_redirect && <span className="text-amber-700"> (test setup: goes to {appStatus.email_redirect} instead)</span>}
           </p>
           <p>
             <strong>Subject:</strong> {email.subject}
@@ -365,7 +367,8 @@ function NextStep({ p, role, issues, busy, act, appStatus }: { p: Proposal; role
       <p className="text-sm">
         {p.status === "sent" ? (
           <>
-            Emailed to <strong>{d.to}</strong> on {fmtTime(d.delivered_at)}.
+            Emailed to <strong>{d.redirected_to ?? d.to}</strong> on {fmtTime(d.delivered_at)}.
+            {d.redirected_to && <span className="block text-amber-700">Test setup: {d.to} was not emailed.</span>}
           </>
         ) : (
           <>The approved document is live. Send the email below to {d.to} from your mailbox.</>
