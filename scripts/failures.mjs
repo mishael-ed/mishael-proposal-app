@@ -21,6 +21,7 @@ const ai = createServer((req, res) => {
   req.on("end", () => {
     const send = (status, body) => { res.writeHead(status, { "content-type": "application/json", "request-id": "req_stub" }); res.end(JSON.stringify(body)); };
     if (aiMode === "bad_key") return send(401, { type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } });
+    if (aiMode === "no_credit") return send(400, { type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low to access the Anthropic API." } });
     if (aiMode === "server_error") return send(500, { type: "error", error: { type: "api_error", message: "stub outage" } });
     const [text, stop] = { ok: [good, "end_turn"], truncated: [good.slice(0, 120), "max_tokens"], refusal: ["", "refusal"], garbage: ["not json at all", "end_turn"] }[aiMode];
     send(200, { id: "msg_stub", type: "message", role: "assistant", model: "claude-sonnet-5-6", content: text ? [{ type: "text", text }] : [], stop_reason: stop, usage: { input_tokens: 10, output_tokens: 10 } });
@@ -56,7 +57,7 @@ try {
   // ---- AI failures
   await start({});
   await login("s@example.com");
-  for (const [mode, code] of [["bad_key", "ai_auth"], ["server_error", "ai_error"], ["truncated", "ai_truncated"], ["refusal", "ai_refused"], ["garbage", "ai_malformed"]]) {
+  for (const [mode, code] of [["bad_key", "ai_auth"], ["server_error", "ai_error"], ["no_credit", "ai_credit"], ["truncated", "ai_truncated"], ["refusal", "ai_refused"], ["garbage", "ai_malformed"]]) {
     aiMode = mode;
     const r = await call("POST", "/api/proposals", { intake: intake() });
     const p = r.json?.error?.proposal_id ? await record(r.json.error.proposal_id) : null;

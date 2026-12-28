@@ -73,6 +73,8 @@ async function logUsage(store: Store, proposalId: string | null, runId: string, 
 function translate(err: unknown): AppError {
   if (err instanceof AppError) return err;
   const step = { step: "ai" };
+  if (err instanceof Anthropic.APIError && (err.status === 402 || /credit balance/i.test(err.message)))
+    return new AppError("ai_credit", "The AI account is out of credit. An admin needs to top it up in the Anthropic Console.", 502, { ...step, detail: err.message });
   if (err instanceof Anthropic.AuthenticationError)
     return new AppError("ai_auth", "The AI service rejected our API key. An admin needs to check ANTHROPIC_API_KEY.", 502, { ...step, detail: err.message });
   if (err instanceof Anthropic.PermissionDeniedError)

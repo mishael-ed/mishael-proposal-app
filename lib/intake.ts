@@ -53,7 +53,22 @@ export const MAX_EMAIL_CHARS = 254;
 export const normaliseEmail = (s: string) => s.replace(/@[^@]*$/, (domain) => domain.toLowerCase());
 
 /** A file that isn't text shows up as null bytes or a run of replacement characters. */
-export const looksBinary = (s: string) => s.includes("\u0000") || (s.match(/\uFFFD/g)?.length ?? 0) > 20;
+export const looksBinary = (s: string) => s.includes("\u0000") || s.includes("\uFFFD");
+
+/** Adds uploaded files to the material in order, skipping any whose text is already there. */
+export function mergeFiles(material: string, files: { name: string; text: string }[]) {
+  let out = material;
+  let added = 0;
+  const duplicates: string[] = [];
+  for (const f of files) {
+    if (out.includes(f.text.trim())) duplicates.push(f.name);
+    else {
+      out = [out, `--- ${f.name} ---\n${f.text}`].filter(Boolean).join("\n\n");
+      added++;
+    }
+  }
+  return { material: out, added, duplicates };
+}
 /** Names go into titles, file names and the email subject: one line, no markup. */
 export const NAME_FIELDS: IntakeKey[] = ["client_name", "company_name", "salesperson_name"];
 export const hasMarkup = (s: string) => /<\/?[a-z!][^>]*>/i.test(s);

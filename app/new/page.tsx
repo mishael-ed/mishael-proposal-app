@@ -8,7 +8,7 @@ import { Button, Card, ErrorBox, Field, inputCls } from "@/components/ui";
 import { TranscriptFill } from "@/components/TranscriptFill";
 import { api, type ApiError } from "@/lib/client";
 import { readDraft, saveDraft } from "@/lib/form-draft";
-import { FIELD_LABELS, looksBinary, MAX_MATERIAL_CHARS, REQUIRED_TO_GENERATE } from "@/lib/intake";
+import { FIELD_LABELS, looksBinary, MAX_MATERIAL_CHARS, mergeFiles, REQUIRED_TO_GENERATE } from "@/lib/intake";
 import { COMPLETE_SAMPLE, MATERIAL_SAMPLE_INTAKE, MATERIAL_SAMPLE_TEXT, MISSING_INFO_SAMPLE } from "@/lib/samples";
 import { INTAKE_KEYS, type Intake, type IntakeKey, type Proposal } from "@/lib/types";
 
@@ -71,7 +71,7 @@ export default function NewProposal() {
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const files = [...(e.target.files ?? [])];
     e.target.value = "";
-    const parts: string[] = [];
+    const parts: { name: string; text: string }[] = [];
     for (const f of files) {
       if (!/\.(txt|md|csv)$/i.test(f.name) && !f.type.startsWith("text/")) {
         setFileNote(`"${f.name}" isn't a text file. Paste its relevant parts instead (PDF and Word aren't read).`);
@@ -80,10 +80,11 @@ export default function NewProposal() {
       const text = await f.text();
       if (!text.trim()) return setFileNote(`"${f.name}" is empty, so nothing was added.`);
       if (looksBinary(text)) return setFileNote(`"${f.name}" isn't readable text, so nothing was added.`);
-      parts.push(`--- ${f.name} ---\n${text}`);
+      parts.push({ name: f.name, text });
     }
-    setMaterial((m) => [m, ...parts].filter(Boolean).join("\n\n"));
-    setFileNote(`Added ${files.length} file(s).`);
+    const merged = mergeFiles(material, parts);
+    setMaterial(merged.material);
+    setFileNote(`Added ${merged.added} file(s).${merged.duplicates.length ? ` Skipped ${merged.duplicates.join(", ")}: already added.` : ""}`);
   };
 
   const submit = async (e: FormEvent) => {

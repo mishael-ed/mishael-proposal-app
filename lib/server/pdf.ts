@@ -1,6 +1,7 @@
 import "server-only";
 import path from "node:path";
 import PDFDocument from "pdfkit";
+import { pdfSafe } from "../pdf-text";
 import { proposalTitle } from "../sections";
 import type { Proposal } from "../types";
 
@@ -11,6 +12,11 @@ import type { Proposal } from "../types";
 const font = (file: string) => path.join(process.cwd(), "node_modules", "dejavu-fonts-ttf", "ttf", file);
 const REGULAR = font("DejaVuSerif.ttf");
 const BOLD = font("DejaVuSerif-Bold.ttf");
+// The serif has no Arabic; the sans in the same family does.
+const ARABIC = /\p{Script=Arabic}/u;
+const SANS = font("DejaVuSans.ttf");
+const SANS_BOLD = font("DejaVuSans-Bold.ttf");
+const face = (text: string, bold: boolean) => (ARABIC.test(text) ? (bold ? SANS_BOLD : SANS) : bold ? BOLD : REGULAR);
 const INK = "#1c1917";
 // Ligatures ("fi", "ff") look fine but copy and search as missing letters, so they are off.
 const NO_LIGATURES = { features: { liga: false, clig: false, dlig: false } as unknown as PDFKit.Mixins.OpenTypeFeatures[] };
@@ -42,7 +48,7 @@ export function proposalPdf(title: string, markdown: string, opts: { draft?: boo
     doc.fontSize(size).fillColor(INK);
     runs.forEach((r, i) => {
       const options = { ...NO_LIGATURES, width: w, lineGap: 3, continued: i < runs.length - 1 };
-      doc.font(r.bold ? BOLD : REGULAR);
+      doc.font(face(r.t, r.bold));
       if (i === 0) doc.text(r.t, x, doc.y, options);
       else doc.text(r.t, options);
     });
@@ -54,7 +60,7 @@ export function proposalPdf(title: string, markdown: string, opts: { draft?: boo
   }
 
   let number = 0;
-  for (const raw of markdown.replace(/\r\n/g, "\n").split("\n")) {
+  for (const raw of pdfSafe(markdown).replace(/\r\n/g, "\n").split("\n")) {
     const line = raw.trim();
     const heading = /^(#{1,4})\s+(.*)$/.exec(line);
     const bullet = /^[-*•]\s+(.*)$/.exec(line);
@@ -72,7 +78,7 @@ export function proposalPdf(title: string, markdown: string, opts: { draft?: boo
         doc.moveTo(MARGIN, doc.y).lineTo(MARGIN + width, doc.y).lineWidth(0.5).strokeColor("#d6d3d1").stroke();
         doc.moveDown(0.6);
       }
-      doc.font(BOLD).fontSize(size).fillColor(INK).text(plain(heading[2]), MARGIN, doc.y, { ...NO_LIGATURES, width });
+      doc.font(face(heading[2], true)).fontSize(size).fillColor(INK).text(plain(heading[2]), MARGIN, doc.y, { ...NO_LIGATURES, width });
       doc.moveDown(0.3);
     } else if (bullet || ordered) {
       room(30);

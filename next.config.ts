@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
   // must be left unbundled and copied into the serverless functions.
   serverExternalPackages: ["pdfkit"],
   outputFileTracingIncludes: {
-    "/**": ["./node_modules/dejavu-fonts-ttf/ttf/DejaVuSerif.ttf", "./node_modules/dejavu-fonts-ttf/ttf/DejaVuSerif-Bold.ttf", "./node_modules/pdfkit/js/data/**"],
+    "/**": ["./node_modules/dejavu-fonts-ttf/ttf/DejaVuSerif.ttf", "./node_modules/dejavu-fonts-ttf/ttf/DejaVuSerif-Bold.ttf", "./node_modules/dejavu-fonts-ttf/ttf/DejaVuSans.ttf", "./node_modules/dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf", "./node_modules/pdfkit/js/data/**"],
   },
   // Every page here shows live proposal state, so nothing is statically cached.
   turbopack: {
