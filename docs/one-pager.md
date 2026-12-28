@@ -1,7 +1,7 @@
 # Proposal App
 
 **Owner:** Mishael · **Last updated:** 28 December 2026
-**Links:** App: *(add live URL)* · Repo: *(add GitHub URL)* · Demo video: *(add Loom URL)*
+**Links:** App: https://mishael-proposal-app.vercel.app · Repo: https://github.com/mishael-ed/mishael-proposal-app · Demo video: *(add Loom URL)*
 
 ## Purpose and success criteria
 
