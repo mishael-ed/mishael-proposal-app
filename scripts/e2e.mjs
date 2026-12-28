@@ -346,6 +346,21 @@ as(SALES);
 r = await call("PATCH", `/api/proposals/${made.id}/terms`, { estimated_pricing: "-$1", ...ver(made) });
 check("price: the refusal is said once", r.json.error.message === "That value can't be used." && !!r.json.error.fields.estimated_pricing);
 
+// ---- fill from a call transcript
+const call1 = "WEBVTT\n\n00:00:01.000 --> 00:00:04.000\n<v Sam>Thanks. So your company is Harbor Freight, right.\n\n00:00:05.000 --> 00:00:09.000\n<v Kemi>Yes. We agreed $7,000 fixed fee and 5 weeks.\n";
+as(MANAGER);
+check("transcript: a manager can't use it", (await call("POST", "/api/transcript", { text: call1 })).status === 403);
+as(SALES);
+r = await call("POST", "/api/transcript", { text: call1 });
+const got = Object.fromEntries((r.json.suggestions ?? []).map((s) => [s.field, s]));
+check("transcript: values come with their source line", r.status === 200 && got.company_name?.sources[0].n === 1 && got.estimated_pricing?.value === "$7,000 fixed fee" && got.estimated_pricing.needsConfirm && !got.client_email);
+check("transcript: an empty file is refused", (await call("POST", "/api/transcript", { text: "  " })).status === 422);
+const callIntake = intake({ company_name: `Harbor Freight ${tag}`, estimated_pricing: "$7,000 fixed fee" });
+r = await call("POST", "/api/proposals", { intake: callIntake, transcript: { filled: ["estimated_pricing"], confirmed: [] } });
+check("transcript: an unconfirmed price is refused", r.status === 422 && !!r.json.error.fields.estimated_pricing);
+r = await call("POST", "/api/proposals", { intake: callIntake, transcript: { filled: ["estimated_pricing"], confirmed: ["estimated_pricing"] } });
+check("transcript: once confirmed it generates, and the confirmation is logged", r.status === 201 && (await call("GET", `/api/proposals/${r.json.proposal.id}`)).json.events.some((e) => /Confirmed by/.test(e.message)));
+
 const failed = results.filter((x) => !x.ok).length;
 console.log(`\n${results.length - failed}/${results.length} passed`);
 server.kill();

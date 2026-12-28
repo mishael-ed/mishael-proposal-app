@@ -5,6 +5,7 @@ import { AppShell } from "@/components/AppShell";
 import { DatePicker } from "@/components/DatePicker";
 import { useUser } from "@/components/useUser";
 import { Button, Card, ErrorBox, Field, inputCls } from "@/components/ui";
+import { TranscriptFill } from "@/components/TranscriptFill";
 import { api, type ApiError } from "@/lib/client";
 import { FIELD_LABELS, MAX_MATERIAL_CHARS, REQUIRED_TO_GENERATE } from "@/lib/intake";
 import { COMPLETE_SAMPLE, MATERIAL_SAMPLE_INTAKE, MATERIAL_SAMPLE_TEXT, MISSING_INFO_SAMPLE } from "@/lib/samples";
@@ -31,6 +32,9 @@ export default function NewProposal() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const [fileNote, setFileNote] = useState<string | null>(null);
+  // Which values came from a transcript, and which price or timeline the salesperson confirmed.
+  const [fromCall, setFromCall] = useState<Partial<Record<IntakeKey, string>>>({});
+  const [confirmed, setConfirmed] = useState<IntakeKey[]>([]);
 
   const set = (k: IntakeKey) => (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
   const fieldErr = (k: string) => error?.fields?.[k];
@@ -59,7 +63,12 @@ export default function NewProposal() {
     setError(null);
     const r = await api<{ proposal: Proposal; existing: boolean }>("/api/proposals", {
       method: "POST",
-      body: { intake: values, supporting_material: material },
+      body: {
+        intake: values,
+        supporting_material: material,
+        // A value edited afterwards is the salesperson's own, so it no longer counts as from the call.
+        transcript: { filled: Object.keys(fromCall).filter((k) => fromCall[k as IntakeKey] === form[k as IntakeKey]), confirmed },
+      },
     });
     if (!r.ok) {
       setBusy(false);
@@ -91,6 +100,15 @@ export default function NewProposal() {
               Fill in what you learned on the discovery call. Anything you leave blank is marked as a gap in the draft, not guessed.
             </p>
           </div>
+
+          <TranscriptFill
+            form={form}
+            onFill={(found, confirmedKey) => {
+              setForm((f) => ({ ...f, ...found }));
+              setFromCall((c) => ({ ...c, ...found }));
+              if (confirmedKey) setConfirmed((c) => [...new Set([...c, confirmedKey])]);
+            }}
+          />
 
           <Card title="Client and call">
             <div className="grid gap-4 sm:grid-cols-2">
