@@ -12,6 +12,7 @@ import {
 } from "../sections";
 import { CLIENT_VISIBLE, type KeptVersion, type QuestionAnswer, type Proposal, type ProposalStatus, type Section, type SectionKey, type User } from "../types";
 import { generateSections, regenerateSection } from "./ai";
+import { isStale, MAX_SECTION_CHARS } from "../limits";
 import { emailRedirect } from "./redirect";
 import { config, publicBaseUrl } from "./config";
 import { renderClientEmail, emailMode, sendEmail } from "./email";
@@ -22,8 +23,6 @@ import { maybeDrill, Run, type DrillStep } from "./runs";
 import { getStore, type Store } from "./store";
 
 const EDITABLE: ProposalStatus[] = ["draft", "changes_requested", "pending_approval", "approved"];
-const STUCK_AFTER_MS = 3 * 60 * 1000;
-const MAX_SECTION_CHARS = 20_000;
 
 // ---------------------------------------------------------------- helpers
 
@@ -65,7 +64,7 @@ function checkVersion(p: Proposal, expected: unknown) {
   if (expected !== p.version) throw conflict();
 }
 
-const isStuck = (p: Proposal) => Date.now() - new Date(p.updated_at).getTime() > STUCK_AFTER_MS;
+const isStuck = (p: Proposal) => isStale(p.updated_at);
 
 /**
  * Any change to client-visible content while awaiting or holding approval sends the proposal
@@ -640,7 +639,11 @@ export async function revokeLink(id: string, body: Record<string, unknown>, user
 
 export async function getProposalWithEvents(id: string, user: User) {
   const store = getStore();
-  const p = await loadFor(store, id, user);
+  let p = await loadFor(store, id, user);
+  if (p.status === "generating" && isStuck(p)) {
+    await markGenerationFailed(store, id);
+    p = await loadFor(store, id, user);
+  }
   const events = await store.listEvents(id);
   return { proposal: p, events, store: store.kind };
 }

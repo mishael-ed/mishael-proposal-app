@@ -1,3 +1,4 @@
+import { MAX_SECTION_CHARS } from "./limits";
 import { findMoney, toNumber, type MoneyMention } from "./money";
 import type { Intake } from "./types";
 // Checks on AI-written and hand-typed text. Pure.
@@ -86,6 +87,7 @@ export function structuralProblems(fields: Record<string, string>, minChars = 40
   for (const [field, value] of Object.entries(fields)) {
     const v = (value ?? "").trim();
     if (v.length < minChars) problems.push({ field, problem: `too short (${v.length} chars)` });
+    if (v.length > MAX_SECTION_CHARS) problems.push({ field, problem: `too long (${v.length} chars)` });
     if (/\{\{[^}]*\}\}/.test(v)) problems.push({ field, problem: "contains an unfilled {{placeholder}}" });
     if (/^#{1,2}\s/m.test(v)) problems.push({ field, problem: "contains a top-level heading; sections are titled by the template" });
     if (/<\s*(script|iframe|style)\b/i.test(v)) problems.push({ field, problem: "contains HTML" });

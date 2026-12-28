@@ -7,7 +7,7 @@ import { rateLimit } from "@/lib/server/ratelimit";
 import { readDrill } from "@/lib/server/runs";
 import { isSectionKey } from "@/lib/sections";
 
-export const maxDuration = 120;
+export const maxDuration = 180;
 
 async function params(ctx: RouteContext<"/api/proposals/[id]/sections/[key]">) {
   const { id, key } = await ctx.params;

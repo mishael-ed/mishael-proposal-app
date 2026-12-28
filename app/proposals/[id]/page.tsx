@@ -6,6 +6,7 @@ import { ActivityLog } from "@/components/ActivityLog";
 import { AppShell } from "@/components/AppShell";
 import { SectionCard } from "@/components/SectionCard";
 import { History } from "@/components/History";
+import { isStale } from "@/lib/limits";
 import { Questions } from "@/components/Questions";
 import { Button, Card, ErrorBox, Field, inputCls } from "@/components/ui";
 import { useUser } from "@/components/useUser";
@@ -36,9 +37,6 @@ const DRILLS = [
   ["approval", "Approval step fails"],
   ["logging", "Activity log unavailable"],
 ] as const;
-
-/** A send this old has stopped: the server allows a request a minute at most. */
-const isStale = (iso: string) => Date.now() - new Date(iso).getTime() > 3 * 60 * 1000;
 
 export default function Page() {
   return (

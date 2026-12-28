@@ -7,6 +7,7 @@ import type { Candidate, Line } from "../transcript";
 import type { AiSectionKey } from "../sections";
 import type { Intake, Proposal } from "../types";
 import { config } from "./config";
+import { AI_ATTEMPTS, AI_TIMEOUT_MS } from "../limits";
 import { AppError, describe } from "./errors";
 import { newId } from "./hash";
 import { generatePrompt, regeneratePrompt, SYSTEM_PROMPT } from "./prompt";
@@ -34,9 +35,9 @@ const PRICE_OUT = 10;
 
 let client: Anthropic | null = null;
 function getClient() {
-  // 75s per attempt, one retry: fits inside the route's time limit, and the SDK only retries
-  // errors worth retrying (connection, 408/409/429/5xx).
-  client ??= new Anthropic({ timeout: 75_000, maxRetries: 1 });
+  // Every AI route allows longer than both attempts. The SDK only retries errors worth
+  // retrying (connection, 408/409/429/5xx), with exponential backoff and jitter.
+  client ??= new Anthropic({ timeout: AI_TIMEOUT_MS, maxRetries: AI_ATTEMPTS - 1 });
   return client;
 }
 
