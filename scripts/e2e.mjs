@@ -324,6 +324,28 @@ as(SALES);
 h = (await call("POST", `/api/proposals/${h.id}/send`, ver(h))).json.proposal;
 check("history: each approval and the sent copy are all kept", h.history?.map((x) => x.kind).join() === "approved,approved,sent" && h.history[2].client_email === "amara.okafor@example.com");
 
+// ---- a client link can be turned off
+let z = await approvedProposal("Revoke");
+z = (await call("POST", `/api/proposals/${z.id}/send`, ver(z))).json.proposal;
+const link = `/p/${z.public_token}`;
+const open_ = async () => { const keepC = cookie; cookie = ""; const s = [(await call("GET", link)).status, (await fetch(`${BASE}${link}/pdf`)).status]; cookie = keepC; return s.join("/"); };
+check("revoke: the link works after sending", (await open_()) === "200/200");
+r = await call("POST", `/api/proposals/${z.id}/revoke`, { reason: "Wrong client", ...ver(z) });
+check("revoke: a salesperson can't", r.status === 403);
+as(MANAGER);
+r = await call("POST", `/api/proposals/${z.id}/revoke`, { reason: " ", ...ver(z) });
+check("revoke: needs a reason", r.status === 422);
+r = await call("POST", `/api/proposals/${z.id}/revoke`, { reason: "Wrong client", ...ver(z) });
+check("revoke: the manager turns it off", r.status === 200 && r.json.proposal.revoked?.reason === "Wrong client" && r.json.proposal.status === z.status);
+check("revoke: page and PDF are then not found", (await open_()) === "404/404");
+as(SALES);
+const made = (await call("POST", "/api/proposals", { intake: intake({ company_name: `Draft link ${tag}` }) })).json.proposal;
+cookie = "";
+check("revoke: draft and made-up links are not found", (await call("GET", `/p/${made.public_token}`)).status === 404 && (await call("GET", `/p/${"z".repeat(32)}`)).status === 404);
+as(SALES);
+r = await call("PATCH", `/api/proposals/${made.id}/terms`, { estimated_pricing: "-$1", ...ver(made) });
+check("price: the refusal is said once", r.json.error.message === "That value can't be used." && !!r.json.error.fields.estimated_pricing);
+
 const failed = results.filter((x) => !x.ok).length;
 console.log(`\n${results.length - failed}/${results.length} passed`);
 server.kill();

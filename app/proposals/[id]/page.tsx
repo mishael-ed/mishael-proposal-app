@@ -201,6 +201,7 @@ function ProposalPage() {
           )}
 
           <NextStep p={p} role={user.role} issues={issues} busy={busy} act={act} appStatus={appStatus} />
+          {["sent", "exported"].includes(p.status) && <ClientLink p={p} isManager={user.role === "manager"} busy={busy} act={act} />}
           <History versions={p.history ?? []} />
 
           {(p.open_questions.length > 0 || p.material_notes.length > 0 || p.supporting_material) && (
@@ -450,6 +451,31 @@ function Recipient({ p, busy, act }: { p: Proposal; busy: string | null; act: Ac
         </Button>
       )}
     </div>
+  );
+}
+
+function ClientLink({ p, isManager, busy, act }: { p: Proposal; isManager: boolean; busy: string | null; act: Act }) {
+  const [reason, setReason] = useState("");
+  if (p.revoked) {
+    return (
+      <Card title="Client link is off">
+        <p className="text-sm text-stone-600">
+          Turned off by {p.revoked.by} on {fmtTime(p.revoked.at)}: {p.revoked.reason}
+        </p>
+      </Card>
+    );
+  }
+  if (!isManager) return null;
+  return (
+    <Card title="Client link">
+      <p className="mb-2 text-xs text-stone-500">Turning it off stops the online page and download. It can&apos;t recall the email or a PDF already saved, and it can&apos;t be turned back on.</p>
+      <Field label="Reason" hint="Recorded in the activity log.">
+        <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} className={inputCls} />
+      </Field>
+      <Button variant="secondary" className="mt-2" busy={busy === "revoke"} disabled={!reason.trim()} onClick={() => act("revoke", "Couldn't turn off the link", `/api/proposals/${p.id}/revoke`, "POST", { reason })}>
+        Turn off client link
+      </Button>
+    </Card>
   );
 }
 

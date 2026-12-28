@@ -10,7 +10,7 @@ import {
   proposalMarkdown,
   type AiSectionKey,
 } from "../sections";
-import type { KeptVersion, Proposal, ProposalStatus, Section, SectionKey, User } from "../types";
+import { CLIENT_VISIBLE, type KeptVersion, type Proposal, type ProposalStatus, type Section, type SectionKey, type User } from "../types";
 import { generateSections, regenerateSection } from "./ai";
 import { emailRedirect } from "./redirect";
 import { config, publicBaseUrl } from "./config";
@@ -310,7 +310,7 @@ export async function updateTerms(id: string, body: Record<string, unknown>, use
   if (!keys.length) throw new AppError("invalid_terms", "Give a price or a timeline to change.", 422);
   const v = validateIntake({ ...p.intake, ...Object.fromEntries(keys.map((k) => [k, body[k]])) });
   const fields = Object.fromEntries(keys.filter((k) => v.errors[k]).map((k) => [k, v.errors[k]]));
-  if (Object.keys(fields).length) throw new AppError("invalid_terms", Object.values(fields).join(" "), 422, { fields });
+  if (Object.keys(fields).length) throw new AppError("invalid_terms", "That value can't be used.", 422, { fields });
 
   const intake = { ...p.intake };
   for (const k of keys) intake[k] = v.intake[k];
@@ -576,6 +576,24 @@ export async function resolveSend(id: string, body: Record<string, unknown>, use
   const saved = await store.updateProposal(p.id, p.version, patch);
   if (!saved) throw await run.fail(conflict());
   await run.succeed(outcome === "arrived" ? `${user.name} confirmed the client received it` : `${user.name} checked and allowed it to be sent again`);
+  return saved;
+}
+
+/** Turns the client link off. It can't recall an email or a downloaded PDF. */
+export async function revokeLink(id: string, body: Record<string, unknown>, user: User) {
+  if (user.role !== "manager") throw new AppError("not_manager", "Only a manager can turn off a client link.", 403);
+  const store = getStore();
+  const p = await loadFor(store, id, user);
+  checkVersion(p, body.expected_version);
+  if (!CLIENT_VISIBLE.includes(p.status)) throw new AppError("bad_state", "This proposal has no client link to turn off.", 409);
+  if (p.revoked) return p;
+  const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 500) : "";
+  if (!reason) throw new AppError("reason_required", "Say why the link is being turned off.", 422, { fields: { reason: "Required" } });
+
+  const run = await Run.start(store, p.id, "revoke_link", user.email);
+  const saved = await store.updateProposal(p.id, p.version, { revoked: { at: new Date().toISOString(), by: user.name, reason } });
+  if (!saved) throw await run.fail(conflict());
+  await run.succeed(`${user.name} turned off the client link: ${reason}`);
   return saved;
 }
 

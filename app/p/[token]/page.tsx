@@ -26,7 +26,7 @@ export default async function ClientProposal({ params }: PageProps<"/p/[token]">
       </main>
     );
   }
-  if (!p || !p.final_document || !CLIENT_VISIBLE.includes(p.status)) notFound();
+  if (!p || !p.final_document || !CLIENT_VISIBLE.includes(p.status) || p.revoked) notFound();
 
   return (
     <main className="flex-1 bg-stone-50 px-5 py-10">

@@ -8,7 +8,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/p/[token]/pdf">) {
   try {
     const { token } = await ctx.params;
     const p = /^[A-Za-z0-9_-]{20,64}$/.test(token) ? await getStore().getByToken(token) : null;
-    if (!p || !p.final_document || !CLIENT_VISIBLE.includes(p.status)) {
+    if (!p || !p.final_document || !CLIENT_VISIBLE.includes(p.status) || p.revoked) {
       return new Response("Not found", { status: 404 });
     }
     const { filename, content } = await clientPdf(p);

@@ -140,6 +140,8 @@ export interface Proposal {
   /** Counts deliberate resends, so each gets its own idempotency key. */
   send_attempt?: number;
   history?: KeptVersion[];
+  /** The client link was turned off. */
+  revoked?: { at: string; by: string; reason: string } | null;
   last_error: LastError | null;
 }
 
