@@ -92,4 +92,4 @@ No key ever reaches the browser: all Claude, Supabase and Resend calls are in se
 - Supporting material is text only (paste, or `.txt`/`.md` files). PDFs and Word files aren't read.
 - Accounts are set up by an admin in an environment variable: no self sign-up, password reset or change screen. A larger team would need a user table or an identity provider.
 - The per-IP rate limit lives in memory, so on serverless it's per instance. The daily AI cap in the database is the real cost guard.
-- Email: for testing, Resend's test sender (`onboarding@resend.dev`) only delivers to the account owner's address, so test proposals go to the builder's own inbox. In production the company verifies its own domain in Resend and sets `EMAIL_FROM` (for example `Koya Talent <proposals@company-domain>`) and its own `RESEND_API_KEY`. No code change is needed.
+- Email: sent through Resend from `proposals@rationaledge.info`, a verified domain. In production the company verifies its own domain in Resend and sets `EMAIL_FROM` and its own `RESEND_API_KEY`. No code change is needed.
