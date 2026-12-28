@@ -26,6 +26,7 @@ export default function LoginPage() {
         <div>
           <h1 className="text-lg font-semibold">Koya Talent · Proposals</h1>
           <p className="text-sm text-stone-500">Internal tool. Sign in with your work account.</p>
+          <p className="mt-1 text-xs text-stone-500">Salespeople write proposals. A manager approves them before anything reaches a client.</p>
         </div>
         <input type="email" autoFocus required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className={inputCls} placeholder="Email" aria-label="Email" />
         <input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className={inputCls} placeholder="Password" aria-label="Password" />

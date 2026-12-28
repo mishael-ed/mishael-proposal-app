@@ -3,9 +3,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type MouseEvent } from "react";
 import { AppShell } from "@/components/AppShell";
-import { Card, ErrorBox } from "@/components/ui";
+import { Card, ErrorBox, inputCls } from "@/components/ui";
 import { useUser } from "@/components/useUser";
 import { api, fmtTime, STATUS_LABEL, type ApiError } from "@/lib/client";
+import { matchesSearch, waitingDays } from "@/lib/log";
 import type { Proposal } from "@/lib/types";
 
 /** The central log: every proposal, who owns it, where it is, and who approved it. */
@@ -14,9 +15,13 @@ export default function ProposalLog() {
   const [error, setError] = useState<ApiError | null>(null);
   const user = useUser();
   const router = useRouter();
+  const [query, setQuery] = useState("");
+  // Read once, so rendering stays the same between updates.
+  const [now] = useState(() => Date.now());
   const isManager = user?.role === "manager";
   const waiting = (proposals ?? []).filter((p) => p.status === "pending_approval");
   const sentBack = (proposals ?? []).filter((p) => p.status === "changes_requested");
+  const shown = (proposals ?? []).filter((p) => matchesSearch(p, query));
 
   // The whole row opens the proposal. The company name stays a real link for keyboard users.
   const openRow = (e: MouseEvent, id: string) => {
@@ -62,6 +67,7 @@ export default function ProposalLog() {
                       <span className="text-stone-500">
                         {" "}
                         · from {p.submitted_by} · {p.intake.estimated_pricing}
+                        {waitingDays(p, now) && <span className="font-medium text-amber-700"> · waiting {waitingDays(p, now)} day(s)</span>}
                       </span>
                     </span>
                     <span className="rounded-md bg-stone-900 px-3 py-1.5 font-medium text-white">Review</span>
@@ -104,6 +110,17 @@ export default function ProposalLog() {
         </Card>
       )}
       {proposals && proposals.length > 0 && (
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search by company, client, salesperson or status"
+          aria-label="Search proposals"
+          className={`${inputCls} mb-3 max-w-md`}
+        />
+      )}
+      {proposals && proposals.length > 0 && shown.length === 0 && <p className="text-sm text-stone-500">Nothing matches “{query}”.</p>}
+      {shown.length > 0 && (
         <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white shadow-sm">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-stone-200 bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
@@ -117,7 +134,7 @@ export default function ProposalLog() {
               </tr>
             </thead>
             <tbody>
-              {proposals.map((p) => (
+              {shown.map((p) => (
                 <tr key={p.id} onClick={(e) => openRow(e, p.id)} className="cursor-pointer border-b border-stone-100 last:border-0 hover:bg-stone-50">
                   <td className="px-4 py-2 font-medium">
                     <Link href={`/proposals/${p.id}`} className="hover:underline">
@@ -136,6 +153,7 @@ export default function ProposalLog() {
                   <td className="px-4 py-2">{p.intake.salesperson_name}</td>
                   <td className="px-4 py-2">
                     <span className={`rounded px-2 py-0.5 text-xs font-medium ${STATUS_LABEL[p.status].tone}`}>{STATUS_LABEL[p.status].label}</span>
+                    {waitingDays(p, now) && <span className="ml-1 text-xs font-medium text-amber-700">{waitingDays(p, now)} day(s)</span>}
                   </td>
                   <td className="px-4 py-2">{p.approval?.approved_by ?? <span className="text-stone-400">-</span>}</td>
                   <td className="px-4 py-2 text-stone-500">{fmtTime(p.updated_at)}</td>

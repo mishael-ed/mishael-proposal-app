@@ -16,11 +16,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <>
       <header className="border-b border-stone-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-3">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
           <Link href="/" className="font-semibold tracking-tight">
             Koya Talent · <span className="text-stone-500">Proposals</span>
           </Link>
-          <nav className="flex items-center gap-4 text-sm">
+          <nav className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             <Link href="/" className="text-stone-700 hover:text-stone-950">
               Proposal log
             </Link>
@@ -30,8 +30,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               </Link>
             )}
             {user && (
-              <span className="border-l border-stone-200 pl-4 text-stone-500">
-                {user.name} · <span className="font-medium text-stone-800">{user.role === "manager" ? "Manager" : "Sales"}</span>
+              <span className="border-stone-200 text-stone-500 sm:border-l sm:pl-4">
+                {user.name} · <span className="font-medium text-stone-800">{user.role === "manager" ? "Manager (approver)" : "Salesperson"}</span>
               </span>
             )}
             <button onClick={signOut} className="text-stone-500 hover:text-stone-900">
