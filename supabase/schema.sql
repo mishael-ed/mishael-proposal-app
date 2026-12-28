@@ -36,3 +36,9 @@ create index if not exists events_usage_idx on public.proposal_events (action, s
 -- Only the server, using the service role key (never sent to the browser), can access these tables.
 alter table public.proposals enable row level security;
 alter table public.proposal_events enable row level security;
+
+-- Some projects don't grant new tables to the API roles automatically. The server's role needs
+-- these explicitly. Nothing is granted to anon or authenticated.
+grant usage on schema public to service_role;
+grant select, insert, update on public.proposals to service_role;
+grant select, insert on public.proposal_events to service_role;

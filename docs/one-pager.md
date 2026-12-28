@@ -47,7 +47,7 @@
 - The figure check only confirms that numbers come from your notes. It can't tell whether a sentence is true, which is why a person approves every proposal.
 - The approver code is shared, so the approver's name is self-reported.
 - Notes must be text (paste, or .txt/.md files). PDF and Word files aren't read.
-- Until a sending domain is verified, real emails only go to the account owner.
+- Email is in test setup: it only reaches the builder's own inbox. Before real use, the company verifies its own email domain and replaces the test sender and key (a settings change, no rebuild).
 
 **Troubleshooting:**
 

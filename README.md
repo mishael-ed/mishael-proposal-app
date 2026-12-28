@@ -82,4 +82,4 @@ No key ever reaches the browser: all Claude, Supabase and Resend calls are in se
 - Supporting material is text only (paste, or `.txt`/`.md` files). PDFs and Word files aren't read.
 - The approver code is shared, not a per-person login. The approver's name is self-reported and recorded, so the audit trail depends on honesty. Real accounts are the next step.
 - The per-IP rate limit lives in memory, so on serverless it's per instance. The daily AI cap in the database is the real cost guard.
-- Without a verified sending domain, Resend's test sender only delivers to the account owner's address.
+- Email: for testing, Resend's test sender (`onboarding@resend.dev`) only delivers to the account owner's address, so test proposals go to the builder's own inbox. In production the company verifies its own domain in Resend and sets `EMAIL_FROM` (for example `Koya Talent <proposals@company-domain>`) and its own `RESEND_API_KEY`. No code change is needed.

@@ -7,9 +7,11 @@
 3. **Local storage failed on OneDrive.** The project folder syncs with OneDrive, which briefly locks files, so the atomic file replace sometimes failed with `EPERM`. It surfaced correctly (run marked failed at step `lock` with the cause), but it was a real defect. Fix: retry the rename briefly on `EPERM`/`EBUSY`.
 4. **A lost race stamped "Last failure" on a delivered proposal**, so the UI would have shown a scary error on a success. Fix: conflicts (409) are the caller's problem and don't mark the proposal.
 
+5. **The database setup failed on first real use.** Supabase returned `42501 permission denied`: the schema turned on row-level security but never granted the server role access to the new tables, and this project didn't grant it automatically. All tests had used local file storage, so they couldn't catch it. Fix: explicit grants in `supabase/schema.sql`. Lesson: a passing test suite says nothing about the parts it swaps out.
+
 ## Trade-offs
 
-- **Model:** Sonnet 5.6 over Opus 5.6 (half the price, and prose from structured notes doesn't need Opus) and over Haiku 5.5 (far cheaper, but client-facing quality risk). Medium effort for full drafts, low for one-section rewrites. *(Add real token counts and cost per proposal from the activity log after testing with the key.)*
+- **Model:** Sonnet 5.6 over Opus 5.6 (half the price, and prose from structured notes doesn't need Opus) and over Haiku 5.5 (far cheaper, but client-facing quality risk). Medium effort for full drafts, low for one-section rewrites. Measured on 28 Dec: a full draft used 1,500 to 1,800 input and 1,200 to 2,100 output tokens ($0.015 to $0.024). One section rewrite cost $0.007.
 - **AI writes less, on purpose:** pricing and timeline are copied from the intake, never written by Claude. This costs some polish (no AI-written "investment" paragraph) but removes the worst error: a wrong price in front of a client.
 - **Claude sees less:** client email, call date, salesperson and price are never sent. That means less data shared, fewer tokens, and nothing for it to alter.
 - **Refuse vs guess:** missing core facts (needs, scope) block generation entirely. Missing details produce marked gaps. The line is "would the AI have to invent the proposal?"
