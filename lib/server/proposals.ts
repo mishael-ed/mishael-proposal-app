@@ -213,6 +213,7 @@ async function runGeneration(store: Store, p: Proposal, user: User, drill: Drill
   } catch (e) {
     await markGenerationFailed(store, p.id);
     const err = await run.fail(e, p);
+    err.message += " Your intake is saved, so it's safe to open this proposal and retry.";
     err.opts.proposal_id = p.id;
     throw err;
   }
@@ -309,7 +310,9 @@ export async function regenerate(id: string, key: SectionKey, body: Record<strin
     await run.succeed(`${key} regenerated${instruction ? ` with instruction: "${instruction}"` : ""}`);
     return saved;
   } catch (e) {
-    throw await run.fail(e, p);
+    const err = await run.fail(e, p);
+    if (err.status !== 409) err.message += " The section is unchanged, so it's safe to try again.";
+    throw err;
   }
 }
 
@@ -580,6 +583,8 @@ export async function send(id: string, body: Record<string, unknown>, user: User
     }
     if (delivered && e instanceof AppError) {
       e.message = `The email WAS accepted for delivery, but recording it failed. Don't send it again. A manager should mark it as arrived. (${e.message})`;
+    } else if (!unsure && lockedByUs && e instanceof AppError) {
+      e.message += " Nothing was sent and it's still approved, so it's safe to send again once this is fixed.";
     }
     throw await run.fail(e, p);
   }
