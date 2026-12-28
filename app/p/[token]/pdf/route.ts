@@ -1,5 +1,5 @@
 import { CLIENT_VISIBLE } from "@/lib/types";
-import { errorResponse } from "@/lib/server/errors";
+import { describe } from "@/lib/server/errors";
 import { clientPdf } from "@/lib/server/pdf";
 import { getStore } from "@/lib/server/store";
 
@@ -19,6 +19,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/p/[token]/pdf">) {
       },
     });
   } catch (e) {
-    return errorResponse(e);
+    console.error("[client pdf]", describe(e));
+    return new Response("This proposal is temporarily unavailable. Please try again in a few minutes.", { status: 503 });
   }
 }
