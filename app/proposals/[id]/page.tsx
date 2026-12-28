@@ -174,6 +174,10 @@ function ProposalPage() {
               section={s}
               locked={locked}
               busy={busy}
+              fieldValue={s.key === "pricing" ? p.intake.estimated_pricing : s.key === "timeline" ? p.intake.proposed_timeline : null}
+              onSaveField={(value) =>
+                act(`save:${s.key}`, `Couldn't save ${s.title}`, `/api/proposals/${p.id}/terms`, "PATCH", { [s.key === "pricing" ? "estimated_pricing" : "proposed_timeline"]: value })
+              }
               onSave={(content) => act(`save:${s.key}`, `Couldn't save ${s.title}`, sectionUrl(s.key), "PATCH", { content })}
               onRegenerate={(instruction) =>
                 act(`regen:${s.key}`, `Couldn't regenerate ${s.title}`, sectionUrl(s.key), "POST", { action: "regenerate", instruction })

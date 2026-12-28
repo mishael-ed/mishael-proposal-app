@@ -18,6 +18,8 @@ export function SectionCard({
   onSave,
   onRegenerate,
   onAcknowledge,
+  fieldValue,
+  onSaveField,
 }: {
   section: Section;
   locked: boolean;
@@ -25,6 +27,9 @@ export function SectionCard({
   onSave: (content: string) => Promise<boolean>;
   onRegenerate: (instruction: string) => Promise<boolean>;
   onAcknowledge: () => Promise<boolean>;
+  /** For price and timeline: the value behind the section. Editing changes this, not the text. */
+  fieldValue?: string | null;
+  onSaveField?: (value: string) => Promise<boolean>;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(section.content);
@@ -47,12 +52,12 @@ export function SectionCard({
         </div>
         {!locked && !editing && (
           <div className="flex gap-1">
-            {section.previous_content && (
+            {section.previous_content && section.source !== "intake" && (
               <Button variant="ghost" busy={busy === `undo:${section.key}`} disabled={!!busy} onClick={() => onSave(section.previous_content!)} title="Restore the previous version of this section">
                 Undo
               </Button>
             )}
-            <Button variant="ghost" disabled={!!busy} onClick={() => (setDraft(section.content), setEditing(true))}>
+            <Button variant="ghost" disabled={!!busy} onClick={() => (setDraft(section.source === "intake" ? (fieldValue ?? "") : section.content), setEditing(true))}>
               Edit
             </Button>
             {section.source === "ai" && (
@@ -91,13 +96,17 @@ export function SectionCard({
       <div className="px-4 py-3">
         {editing ? (
           <div className="space-y-2">
-            <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={Math.min(20, Math.max(6, draft.split("\n").length + 2))} className={`${inputCls} font-mono text-[13px]`} />
-            <p className="text-xs text-stone-500">Markdown: blank line = new paragraph, &quot;- &quot; = bullet, &quot;1. &quot; = numbered. Remove [[NEEDS INPUT: …]] markers once filled.</p>
+            <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={section.source === "intake" ? 2 : Math.min(20, Math.max(6, draft.split("\n").length + 2))} aria-label={section.title} className={`${inputCls} font-mono text-[13px]`} />
+            <p className="text-xs text-stone-500">
+              {section.source === "intake"
+                ? "The client sees exactly this text. The wording around it is fixed."
+                : "Markdown: blank line = new paragraph, \"- \" = bullet, \"1. \" = numbered. Remove [[NEEDS INPUT: …]] markers once filled."}
+            </p>
             <div className="flex gap-2">
               <Button
                 busy={busy === `save:${section.key}`}
                 onClick={async () => {
-                  if (await onSave(draft)) setEditing(false);
+                  if (await (section.source === "intake" && onSaveField ? onSaveField(draft) : onSave(draft))) setEditing(false);
                 }}
               >
                 Save section

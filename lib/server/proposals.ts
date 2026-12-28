@@ -221,6 +221,9 @@ export async function editSection(id: string, key: SectionKey, body: Record<stri
   const p = await loadFor(store, id, user);
   checkVersion(p, body.expected_version);
   assertEditable(p);
+  if (p.sections.find((s) => s.key === key)?.source === "intake") {
+    throw new AppError("use_field", "Price and timeline are changed in their own field, so they can be checked.", 422);
+  }
   const content = typeof body.content === "string" ? body.content.replace(/\r\n/g, "\n").trim() : "";
   if (!content) throw new AppError("invalid_content", "A section can't be empty.", 422);
   if (content.length > MAX_SECTION_CHARS) throw new AppError("invalid_content", `A section can be at most ${MAX_SECTION_CHARS.toLocaleString()} characters.`, 422);
@@ -290,6 +293,40 @@ export async function regenerate(id: string, key: SectionKey, body: Record<strin
   } catch (e) {
     throw await run.fail(e, p);
   }
+}
+
+/** The only way to change the price or timeline after generation: validated like the intake, copied by code. */
+export async function updateTerms(id: string, body: Record<string, unknown>, user: User) {
+  requireSalesperson(user);
+  const store = getStore();
+  const p = await loadFor(store, id, user);
+  checkVersion(p, body.expected_version);
+  assertEditable(p);
+
+  const keys = (["estimated_pricing", "proposed_timeline"] as const).filter((k) => k in body);
+  if (!keys.length) throw new AppError("invalid_terms", "Give a price or a timeline to change.", 422);
+  const v = validateIntake({ ...p.intake, ...Object.fromEntries(keys.map((k) => [k, body[k]])) });
+  const fields = Object.fromEntries(keys.filter((k) => v.errors[k]).map((k) => [k, v.errors[k]]));
+  if (Object.keys(fields).length) throw new AppError("invalid_terms", Object.values(fields).join(" "), 422, { fields });
+
+  const intake = { ...p.intake };
+  for (const k of keys) intake[k] = v.intake[k];
+  const fixed = buildDeterministicSections(intake);
+  const sectionKey = { estimated_pricing: "pricing", proposed_timeline: "timeline" } as const;
+  const now = new Date().toISOString();
+  const sections = p.sections.map((s) => {
+    if (!keys.some((k) => sectionKey[k] === s.key)) return s;
+    return { ...makeSection(s.key, fixed[s.key as "pricing" | "timeline"], [], now), previous_content: s.content, edited_by_human: true };
+  });
+
+  const run = await Run.start(store, p.id, "update_terms", user.email);
+  const saved = await store.updateProposal(p.id, p.version, { intake, sections, ...contentChangePatch(p) });
+  if (!saved) throw await run.fail(conflict());
+  await run.succeed(`${keys.map((k) => sectionKey[k]).join(" and ")} changed${p.status === "approved" || p.status === "pending_approval" ? "; approval withdrawn" : ""}`, {
+    before: Object.fromEntries(keys.map((k) => [k, p.intake[k]])),
+    after: Object.fromEntries(keys.map((k) => [k, intake[k]])),
+  });
+  return saved;
 }
 
 export async function acknowledgeWarnings(id: string, key: SectionKey, body: Record<string, unknown>, user: User) {

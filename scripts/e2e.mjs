@@ -139,6 +139,13 @@ const changed = p?.sections.filter((s, i) => s.content !== before[i].content).ma
 check("4. regenerating one section changes only that section", r.status === 200 && changed.length === 1 && changed[0] === "project_scope", `changed: ${changed}`);
 r = await call("POST", `/api/proposals/${p.id}/sections/pricing`, { action: "regenerate", ...ver(p) });
 check("4. pricing can't be AI-regenerated (it comes from the intake)", r.status === 422);
+r = await call("PATCH", `/api/proposals/${p.id}/sections/pricing`, { content: "Free of charge", ...ver(p) });
+check("price: the section text can't be typed over", r.status === 422 && r.json.error.code === "use_field");
+r = await call("PATCH", `/api/proposals/${p.id}/terms`, { estimated_pricing: "-$500", ...ver(p) });
+check("price: a negative amount is refused and nothing changes", r.status === 422 && !!r.json.error.fields.estimated_pricing);
+r = await call("PATCH", `/api/proposals/${p.id}/terms`, { estimated_pricing: "$15,000 fixed fee", ...ver(p) });
+p = r.json.proposal;
+check("price: a valid change rewrites the section from the field", r.status === 200 && p.intake.estimated_pricing === "$15,000 fixed fee" && p.sections.find((s) => s.key === "pricing").content.includes("$15,000 fixed fee"));
 r = await call("PATCH", `/api/proposals/${p.id}/sections/introduction`, { content: "Edited", expected_version: p.version - 1 });
 check("4. a stale edit is refused, nothing overwritten", r.status === 409);
 r = await call("PATCH", `/api/proposals/${p.id}/sections/introduction`, { content: "Thank you for speaking with us. We understand the manual order entry problem well.", ...ver(p) });

@@ -1,6 +1,7 @@
 // Proposal structure (adapted from assets/proposal-template.md) and the deterministic parts of it.
 // Pure: safe to import from client components.
 import { FIELD_LABELS } from "./intake";
+import { pricingProblem } from "./money";
 import type { Intake, IntakeKey, Proposal, Section, SectionKey, SectionSource } from "./types";
 
 export const SECTION_DEFS: { key: SectionKey; title: string; source: SectionSource }[] = [
@@ -134,7 +135,15 @@ export function blockingIssues(p: Pick<Proposal, "intake" | "sections">): Blocki
   if (!p.intake.client_email) issues.push({ message: "Client email is missing, so the proposal can't be delivered." });
   const headerGaps = findGaps(proposalMarkdown({ intake: p.intake, sections: [] }));
   for (const g of headerGaps) issues.push({ message: `Header needs: ${g}` });
+  const price = p.intake.estimated_pricing;
+  const priceProblem = price ? pricingProblem(price) : null;
+  if (priceProblem) issues.push({ section: "pricing", message: `Pricing: ${priceProblem}` });
+  const fixed = buildDeterministicSections(p.intake);
   for (const s of p.sections) {
+    // Price and timeline are copied from their fields. Anything else in there was typed around the checks.
+    if ((s.key === "pricing" || s.key === "timeline") && s.content !== fixed[s.key] && !findGaps(s.content).length) {
+      issues.push({ section: s.key, message: `${s.title} doesn't match its field. Enter the value again with Edit.` });
+    }
     if (!s.content.trim()) issues.push({ section: s.key, message: `${s.title} is empty.` });
     for (const g of findGaps(s.content)) issues.push({ section: s.key, message: `${s.title} needs input: ${g}` });
     if (s.warnings.length && !s.warnings_acknowledged) {

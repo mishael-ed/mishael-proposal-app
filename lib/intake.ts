@@ -1,4 +1,5 @@
 // Intake validation and normalisation. Pure functions: no I/O, no AI.
+import { pricingProblem } from "./money";
 import { INTAKE_KEYS, type Intake, type IntakeKey } from "./types";
 
 export const FIELD_LABELS: Record<IntakeKey, string> = {
@@ -99,6 +100,11 @@ export function validateIntake(raw: unknown, rawMaterial?: unknown): IntakeResul
   }
   if (intake.date_of_call && !parseCallDate(intake.date_of_call)) {
     errors.date_of_call = "Date of call must be a real date (YYYY-MM-DD).";
+  }
+
+  if (intake.estimated_pricing && !errors.estimated_pricing) {
+    const problem = pricingProblem(intake.estimated_pricing);
+    if (problem) errors.estimated_pricing = `Estimated pricing can't be used. ${problem}`;
   }
 
   for (const key of REQUIRED_TO_GENERATE) {
