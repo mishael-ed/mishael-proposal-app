@@ -33,6 +33,9 @@ export function SectionCard({
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(section.content);
+  // The version the typing started from, to notice if someone else saved meanwhile.
+  const [startedAt, setStartedAt] = useState(section.updated_at);
+  const changedUnderneath = editing && section.updated_at !== startedAt;
   const [regenOpen, setRegenOpen] = useState(false);
   const [instruction, setInstruction] = useState("");
   const gaps = findGaps(section.content);
@@ -57,7 +60,7 @@ export function SectionCard({
                 Undo
               </Button>
             )}
-            <Button variant="ghost" disabled={!!busy} onClick={() => (setDraft(section.source === "intake" ? (fieldValue ?? "") : section.content), setEditing(true))}>
+            <Button variant="ghost" disabled={!!busy} onClick={() => (setDraft(section.source === "intake" ? (fieldValue ?? "") : section.content), setStartedAt(section.updated_at), setEditing(true))}>
               Edit
             </Button>
             {section.source === "ai" && (
@@ -96,6 +99,14 @@ export function SectionCard({
       <div className="px-4 py-3">
         {editing ? (
           <div className="space-y-2">
+            {changedUnderneath && (
+              <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+                <p className="font-semibold">This section was changed elsewhere while you were typing. Your text is still in the box.</p>
+                <p className="mt-1">The saved version now reads:</p>
+                <div className="mt-1 rounded border border-amber-200 bg-white p-2 whitespace-pre-wrap text-stone-800">{section.content}</div>
+                <p className="mt-1">Copy over anything you need. Saving replaces it with your text.</p>
+              </div>
+            )}
             <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={section.source === "intake" ? 2 : Math.min(20, Math.max(6, draft.split("\n").length + 2))} aria-label={section.title} className={`${inputCls} font-mono text-[13px]`} />
             <p className="text-xs text-stone-500">
               {section.source === "intake"

@@ -177,7 +177,7 @@ function ProposalPage() {
           )}
           {p.sections.map((s) => (
             <SectionCard
-              key={`${s.key}-${s.updated_at}`}
+              key={s.key}
               section={s}
               locked={locked}
               busy={busy}
