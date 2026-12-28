@@ -61,8 +61,12 @@ export type ProposalStatus =
   | "changes_requested"
   | "approved"
   | "sending"
+  | "needs_checking"
   | "sent"
   | "exported";
+
+/** States in which the client may already have the proposal, so their link works. */
+export const CLIENT_VISIBLE: ProposalStatus[] = ["sending", "needs_checking", "sent", "exported"];
 
 export interface Approval {
   approved_by: string;
@@ -82,6 +86,8 @@ export interface Delivery {
   public_url: string;
   message_id: string | null;
   delivered_at: string;
+  /** Set when a manager confirmed an unclear send had arrived. */
+  confirmed_by?: string;
 }
 
 export interface FinalDocument {
@@ -120,6 +126,8 @@ export interface Proposal {
   public_token: string;
   final_document: FinalDocument | null;
   delivery: Delivery | null;
+  /** Counts deliberate resends, so each gets its own idempotency key. */
+  send_attempt?: number;
   last_error: LastError | null;
 }
 

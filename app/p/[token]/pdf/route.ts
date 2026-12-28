@@ -1,3 +1,4 @@
+import { CLIENT_VISIBLE } from "@/lib/types";
 import { errorResponse } from "@/lib/server/errors";
 import { clientPdf } from "@/lib/server/pdf";
 import { getStore } from "@/lib/server/store";
@@ -7,7 +8,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/p/[token]/pdf">) {
   try {
     const { token } = await ctx.params;
     const p = /^[A-Za-z0-9_-]{20,64}$/.test(token) ? await getStore().getByToken(token) : null;
-    if (!p || !p.final_document || !["sending", "sent", "exported"].includes(p.status)) {
+    if (!p || !p.final_document || !CLIENT_VISIBLE.includes(p.status)) {
       return new Response("Not found", { status: 404 });
     }
     const { filename, content } = await clientPdf(p);

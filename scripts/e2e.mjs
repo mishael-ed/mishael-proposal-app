@@ -288,6 +288,29 @@ const both = await Promise.all([
 check("approval: simultaneous approve and request changes, exactly one wins", both.filter((x) => x.status === 200).length === 1 && both.filter((x) => x.status === 409).length === 1, both.map((x) => x.status).join("/"));
 as(SALES);
 
+// ---- an unsure send waits for a person, never resends by itself
+let u = await approvedProposal("Unsure");
+r = await call("POST", `/api/proposals/${u.id}/send`, { drill: "timeout", ...ver(u) });
+u = await reload(u);
+check("unsure: a timeout leaves it needing a check, not approved", u.status === "needs_checking", u.status);
+r = await call("POST", `/api/proposals/${u.id}/send`, ver(u));
+check("unsure: sending again is refused", r.status === 409 && r.json.error.code === "needs_checking");
+r = await call("POST", `/api/proposals/${u.id}/resolve`, { outcome: "send_again", ...ver(u) });
+check("unsure: a salesperson can't resolve it", r.status === 403);
+as(MANAGER);
+r = await call("POST", `/api/proposals/${u.id}/resolve`, { outcome: "send_again", ...ver(u) });
+u = r.json.proposal;
+check("unsure: manager can allow another send", r.status === 200 && u.status === "approved" && u.send_attempt === 1);
+u = (await call("POST", `/api/proposals/${u.id}/send`, ver(u))).json.proposal;
+check("unsure: ...which then delivers", ["sent", "exported"].includes(u.status));
+let w = await approvedProposal("Arrived");
+await call("POST", `/api/proposals/${w.id}/send`, { drill: "timeout", ...ver(w) });
+w = await reload(w);
+as(MANAGER);
+r = await call("POST", `/api/proposals/${w.id}/resolve`, { outcome: "arrived", ...ver(w) });
+check("unsure: manager can record that it arrived", r.status === 200 && ["sent", "exported"].includes(r.json.proposal.status) && r.json.proposal.delivery.confirmed_by === "Mary Manager");
+as(SALES);
+
 const failed = results.filter((x) => !x.ok).length;
 console.log(`\n${results.length - failed}/${results.length} passed`);
 server.kill();

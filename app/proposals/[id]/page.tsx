@@ -28,10 +28,14 @@ const DRILLS = [
   ["ai", "AI call fails"],
   ["document", "Document creation fails"],
   ["email", "Email delivery fails"],
+  ["timeout", "Email service gives no answer"],
   ["record", "Recording delivery fails (after email)"],
   ["approval", "Approval step fails"],
   ["logging", "Activity log unavailable"],
 ] as const;
+
+/** A send this old has stopped: the server allows a request a minute at most. */
+const isStale = (iso: string) => Date.now() - new Date(iso).getTime() > 3 * 60 * 1000;
 
 export default function Page() {
   return (
@@ -327,6 +331,31 @@ function NextStep({ p, role, issues, busy, act, appStatus }: { p: Proposal; role
 
   if (p.status === "pending_approval") return <ApproverPanel p={p} busy={busy} act={act} />;
 
+  if (p.status === "needs_checking" || (p.status === "sending" && isStale(p.updated_at))) {
+    return (
+      <Card title="Did the client get it?">
+        <p className="text-sm text-stone-700">
+          The last send to <strong>{p.intake.client_email}</strong> didn&apos;t finish cleanly, so the email may or may not have gone. Nothing will be resent on its own.
+        </p>
+        {role === "manager" ? (
+          <>
+            <p className="mt-2 text-xs text-stone-500">Check the email service or ask the client, then choose.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button busy={busy === "arrived"} onClick={() => act("arrived", "Couldn't record that", `/api/proposals/${p.id}/resolve`, "POST", { outcome: "arrived" })}>
+                It arrived
+              </Button>
+              <Button variant="secondary" busy={busy === "send_again"} onClick={() => act("send_again", "Couldn't allow another send", `/api/proposals/${p.id}/resolve`, "POST", { outcome: "send_again" })}>
+                It didn&apos;t: allow sending again
+              </Button>
+            </div>
+          </>
+        ) : (
+          <p className="mt-2 text-sm">Your manager needs to check this.</p>
+        )}
+      </Card>
+    );
+  }
+
   if (p.status === "approved" || p.status === "sending") {
     const url = appStatus?.public_url ? `${appStatus.public_url}/p/${p.public_token}` : "(public address not set)";
     const exportMode = appStatus?.email === "export";
@@ -349,8 +378,8 @@ function NextStep({ p, role, issues, busy, act, appStatus }: { p: Proposal; role
           <pre className="mt-2 font-sans whitespace-pre-wrap text-stone-700">{email.body}</pre>
           {!exportMode && <p className="mt-2 text-stone-500">Attached: the proposal as a PDF.</p>}
         </div>
-        <Button className="mt-3 w-full" busy={busy === "send"} onClick={() => act("send", "Delivery failed", `${base}/send`, "POST")}>
-          {p.status === "sending" ? "Retry delivery (won't double-send)" : exportMode ? "Finalise document & prepare email" : "Send to client"}
+        <Button className="mt-3 w-full" busy={busy === "send"} disabled={p.status === "sending"} onClick={() => act("send", "Delivery failed", `${base}/send`, "POST")}>
+          {p.status === "sending" ? "Sending…" : exportMode ? "Finalise document & prepare email" : "Send to client"}
         </Button>
         {exportMode && <p className="mt-2 text-xs text-stone-500">Email sending is off on this server: you&apos;ll get the email to send from your own mailbox.</p>}
         {p.status === "approved" && (

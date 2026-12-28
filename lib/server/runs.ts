@@ -5,7 +5,7 @@ import { newId } from "./hash";
 import type { Store } from "./store";
 import type { EventStatus, LastError, Proposal } from "../types";
 
-export const DRILL_STEPS = ["ai", "document", "email", "record", "logging", "approval"] as const;
+export const DRILL_STEPS = ["ai", "document", "email", "timeout", "record", "logging", "approval"] as const;
 export type DrillStep = (typeof DRILL_STEPS)[number];
 
 /** Read a requested failure drill. Ignored unless FAILURE_DRILLS=on. */

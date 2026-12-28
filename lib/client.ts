@@ -43,6 +43,7 @@ export const STATUS_LABEL: Record<ProposalStatus, { label: string; tone: string;
   pending_approval: { label: "Awaiting approval", tone: "bg-violet-100 text-violet-800", explain: "Waiting for a second person to approve it." },
   approved: { label: "Approved", tone: "bg-emerald-100 text-emerald-800", explain: "Approved internally and ready to send to the client." },
   sending: { label: "Sending", tone: "bg-sky-100 text-sky-800", explain: "Being delivered to the client." },
+  needs_checking: { label: "Needs checking", tone: "bg-orange-200 text-orange-900", explain: "It isn't known whether the client got the email. A manager decides." },
   sent: { label: "Sent", tone: "bg-emerald-600 text-white", explain: "Emailed to the client." },
   exported: { label: "Finalised", tone: "bg-emerald-600 text-white", explain: "Approved document published; send the prepared email yourself." },
 };

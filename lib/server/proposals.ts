@@ -84,6 +84,7 @@ function assertEditable(p: Proposal) {
       generating: "It is still being generated.",
       generation_failed: "Generation failed. Retry generation first.",
       sending: "It is being delivered.",
+      needs_checking: "It may already have reached the client. A manager needs to check.",
       sent: "It has already been sent to the client.",
       exported: "It has already been finalised for the client.",
     };
@@ -445,9 +446,13 @@ export async function send(id: string, body: Record<string, unknown>, user: User
   checkVersion(p, body.expected_version);
 
   if (p.status === "sent" || p.status === "exported") return { proposal: p, already: true };
-  const resuming = p.status === "sending";
-  if (resuming && !isStuck(p)) throw new AppError("busy", "This proposal is being delivered right now. Wait a moment and reload.", 409);
-  if (!resuming && p.status !== "approved") {
+  if (p.status === "sending" && !isStuck(p)) throw new AppError("busy", "This proposal is being delivered right now. Wait a moment and reload.", 409);
+  if (p.status === "sending" || p.status === "needs_checking") {
+    // A send that never finished may still have reached the client. Never repeat it unasked.
+    if (p.status === "sending") await store.updateProposal(p.id, p.version, { status: "needs_checking" });
+    throw new AppError("needs_checking", "It isn't known whether the client got the last email, so it won't be sent again automatically. A manager needs to check and decide.", 409, { step: "email" });
+  }
+  if (p.status !== "approved") {
     throw new AppError("not_approved", "This proposal hasn't been approved, so it can't be sent to the client.", 403, { step: "approval" });
   }
   if (!p.approval || contentHash(p) !== p.approval.approved_hash) {
@@ -464,23 +469,15 @@ export async function send(id: string, body: Record<string, unknown>, user: User
   let lockedByUs = false;
   try {
     run.at("lock");
-    if (resuming) {
-      // Take over a stuck run by bumping the version, so a parallel resume can't also proceed.
-      const taken = await store.updateProposal(p.id, p.version, { last_error: null });
-      if (!taken) throw conflict();
-      current = taken;
-    } else {
-      const locked = await store.updateProposal(p.id, p.version, { status: "sending", last_error: null });
-      if (!locked) throw conflict();
-      current = locked;
-    }
+    const locked = await store.updateProposal(p.id, p.version, { status: "sending", last_error: null });
+    if (!locked) throw conflict();
+    current = locked;
     lockedByUs = true;
 
     run.at("document");
     maybeDrill(drill, "document");
     const markdown = proposalMarkdown(current);
-    // A resumed send already passed these, and the client may already have the email.
-    const problems = resuming ? [] : blockingIssues(current).map((i) => i.message);
+    const problems = blockingIssues(current).map((i) => i.message);
     if (problems.length) {
       throw new AppError("document_invalid", `The final document failed its checks, so nothing was sent. ${problems.join(" ")} Edit the proposal and get it approved again.`, 422, { detail: problems.join("; ") });
     }
@@ -497,12 +494,15 @@ export async function send(id: string, body: Record<string, unknown>, user: User
 
     run.at("email");
     maybeDrill(drill, "email");
+    if (drill === "timeout") throw new AppError("email_unsure", "Failure drill: the email service gave no answer, so it isn't known whether the client got it.", 502, { step: "email" });
     let messageId: string | null = null;
     const redirect = attachment ? await emailRedirect(store) : null;
     const recipient = redirect ?? current.intake.client_email!;
     if (attachment) {
-      messageId = (await sendEmail({ to: recipient, subject, body: emailBody, idempotencyKey: `proposal-${current.id}-${hash.slice(0, 32)}`, attachment })).id;
+      messageId = (await sendEmail({ to: recipient, subject, body: emailBody, idempotencyKey: `proposal-${current.id}-${hash.slice(0, 32)}-${current.send_attempt ?? 0}`, attachment })).id;
       delivered = true;
+      // Written down straight away, in case saving the record below fails.
+      await run.record("info", `The email service accepted it for ${recipient} (message ${messageId})`).catch((e) => console.error("[send] could not log acceptance:", e));
     }
 
     run.at("record");
@@ -519,20 +519,56 @@ export async function send(id: string, body: Record<string, unknown>, user: User
     );
     return { proposal: done, already: false, log_warning: logProblem };
   } catch (e) {
-    // Before the email went out: undo the lock so it can be retried cleanly.
-    // After: stay in "sending" so a retry reuses the same idempotency key and can't double-send.
-    if (!delivered && lockedByUs) {
+    // Nothing went out: undo the lock so it can be retried. It went out, or might have: a person decides.
+    const unsure = delivered || (e instanceof AppError && e.code === "email_unsure");
+    if (lockedByUs) {
       try {
         const fresh = await store.getProposal(p.id);
-        if (fresh && fresh.status === "sending") await store.updateProposal(fresh.id, fresh.version, { status: "approved" });
+        if (fresh && fresh.status === "sending") await store.updateProposal(fresh.id, fresh.version, { status: unsure ? "needs_checking" : "approved" });
       } catch (err) {
+        // It stays "sending", which is treated as needing a check once it goes stale.
         console.error("[send] could not release lock:", err);
       }
-    } else if (e instanceof AppError) {
-      e.message = `The email WAS sent, but recording it failed. Don't send it again by other means. Use Retry, which won't email the client twice. (${e.message})`;
+    }
+    if (delivered && e instanceof AppError) {
+      e.message = `The email WAS accepted for delivery, but recording it failed. Don't send it again. A manager should mark it as arrived. (${e.message})`;
     }
     throw await run.fail(e, p);
   }
+}
+
+/** A manager's answer to "did the client get it?". The only way out of an unclear send. */
+export async function resolveSend(id: string, body: Record<string, unknown>, user: User) {
+  if (user.role !== "manager") throw new AppError("not_manager", "Only a manager can decide what happened to an unclear send.", 403);
+  const store = getStore();
+  const p = await loadFor(store, id, user);
+  checkVersion(p, body.expected_version);
+  if (!(p.status === "needs_checking" || (p.status === "sending" && isStuck(p)))) {
+    throw new AppError("bad_state", "This proposal isn't waiting for a delivery check.", 409);
+  }
+  const outcome = body.outcome === "arrived" || body.outcome === "send_again" ? body.outcome : null;
+  if (!outcome) throw new AppError("invalid_outcome", "Say whether it arrived or should be sent again.", 422);
+
+  let patch: Partial<Proposal>;
+  if (outcome === "send_again") {
+    patch = { status: "approved", send_attempt: (p.send_attempt ?? 0) + 1, last_error: null };
+  } else {
+    if (!p.final_document) throw new AppError("never_sent", "The final document was never created, so the email can't have gone. Choose send again.", 409);
+    const mode = emailMode();
+    const url = `${publicBaseUrl()}/p/${p.public_token}`;
+    const { subject, body: emailBody } = renderClientEmail(p.intake, url, mode === "email");
+    patch = {
+      status: mode === "email" ? "sent" : "exported",
+      delivery: { mode, to: p.intake.client_email!, redirected_to: mode === "email" ? await emailRedirect(store) : null, subject, body: emailBody, public_url: url, message_id: null, delivered_at: new Date().toISOString(), confirmed_by: user.name },
+      last_error: null,
+    };
+  }
+
+  const run = await Run.start(store, p.id, "resolve_send", user.email);
+  const saved = await store.updateProposal(p.id, p.version, patch);
+  if (!saved) throw await run.fail(conflict());
+  await run.succeed(outcome === "arrived" ? `${user.name} confirmed the client received it` : `${user.name} checked and allowed it to be sent again`);
+  return saved;
 }
 
 export async function getProposalWithEvents(id: string, user: User) {

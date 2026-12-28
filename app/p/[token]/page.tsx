@@ -1,3 +1,4 @@
+import { CLIENT_VISIBLE } from "@/lib/types";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { DOCUMENT_CSS, proposalBodyHtml } from "@/lib/document";
@@ -25,7 +26,7 @@ export default async function ClientProposal({ params }: PageProps<"/p/[token]">
       </main>
     );
   }
-  if (!p || !p.final_document || !["sending", "sent", "exported"].includes(p.status)) notFound();
+  if (!p || !p.final_document || !CLIENT_VISIBLE.includes(p.status)) notFound();
 
   return (
     <main className="flex-1 bg-stone-50 px-5 py-10">
