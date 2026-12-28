@@ -1,5 +1,6 @@
 // Intake validation and normalisation. Pure functions: no I/O, no AI.
 import { pricingProblem } from "./money";
+import { timelineProblem } from "./timeline";
 import { INTAKE_KEYS, type Intake, type IntakeKey } from "./types";
 
 export const FIELD_LABELS: Record<IntakeKey, string> = {
@@ -105,6 +106,11 @@ export function validateIntake(raw: unknown, rawMaterial?: unknown): IntakeResul
   if (intake.estimated_pricing && !errors.estimated_pricing) {
     const problem = pricingProblem(intake.estimated_pricing);
     if (problem) errors.estimated_pricing = `Estimated pricing can't be used. ${problem}`;
+  }
+
+  if (intake.proposed_timeline && !errors.proposed_timeline) {
+    const problem = timelineProblem(intake.proposed_timeline);
+    if (problem) errors.proposed_timeline = `Proposed timeline can't be used. ${problem}`;
   }
 
   for (const key of REQUIRED_TO_GENERATE) {

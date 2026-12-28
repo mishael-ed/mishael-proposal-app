@@ -3,6 +3,7 @@
 import { isFiller, placeholderProblem, unconfirmed } from "./checks";
 import { FIELD_LABELS } from "./intake";
 import { pricingProblem } from "./money";
+import { timelineProblem } from "./timeline";
 import type { Intake, IntakeKey, Proposal, Section, SectionKey, SectionSource } from "./types";
 
 export const SECTION_DEFS: { key: SectionKey; title: string; source: SectionSource }[] = [
@@ -139,6 +140,8 @@ export function blockingIssues(p: Pick<Proposal, "intake" | "sections"> & { supp
   const price = p.intake.estimated_pricing;
   const priceProblem = price ? pricingProblem(price) : null;
   if (priceProblem) issues.push({ section: "pricing", message: `Pricing: ${priceProblem}` });
+  const timeProblem = p.intake.proposed_timeline ? timelineProblem(p.intake.proposed_timeline) : null;
+  if (timeProblem) issues.push({ section: "timeline", message: `Timeline: ${timeProblem}` });
   for (const key of ["proposed_timeline", "estimated_pricing"] as const) {
     const value = p.intake[key];
     if (value && isFiller(value)) issues.push({ message: `${FIELD_LABELS[key]} is a placeholder ("${value}").` });
