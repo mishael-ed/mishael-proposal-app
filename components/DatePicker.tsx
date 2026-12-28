@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { todayInLagos } from "@/lib/intake";
 import { formatCallDate } from "@/lib/sections";
 import { inputCls } from "./ui";
 
@@ -68,6 +69,7 @@ export function DatePicker({ value, onChange }: { value: string; onChange: (v: s
   const start = addDays(first, -((first.getDay() + 6) % 7)); // weeks start on Monday
   const cells = Array.from({ length: 42 }, (_, i) => addDays(start, i));
   const today = toIso(new Date());
+  const latest = todayInLagos(); // a discovery call can't be in the future
   const arrowCls = "flex h-8 w-8 items-center justify-center rounded-md text-stone-600 hover:bg-stone-100";
 
   return (
@@ -124,7 +126,8 @@ export function DatePicker({ value, onChange }: { value: string; onChange: (v: s
                   aria-label={formatCallDate(iso) ?? iso}
                   aria-pressed={iso === value}
                   onClick={() => pick(iso)}
-                  className={`mx-auto h-8 w-8 rounded-md text-sm ${tone}`}
+                  disabled={iso > latest}
+                  className={`mx-auto h-8 w-8 rounded-md text-sm disabled:cursor-not-allowed disabled:opacity-30 ${tone}`}
                 >
                   {d.getDate()}
                 </button>

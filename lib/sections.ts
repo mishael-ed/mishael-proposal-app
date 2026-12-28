@@ -1,7 +1,7 @@
 // Proposal structure (adapted from assets/proposal-template.md) and the deterministic parts of it.
 // Pure: safe to import from client components.
 import { isFiller, placeholderProblem, unconfirmed } from "./checks";
-import { FIELD_LABELS } from "./intake";
+import { FIELD_LABELS, todayInLagos } from "./intake";
 import { pricingProblem } from "./money";
 import { timelineProblem } from "./timeline";
 import type { Intake, IntakeKey, Proposal, Section, SectionKey, SectionSource } from "./types";
@@ -137,6 +137,7 @@ export function blockingIssues(p: Pick<Proposal, "intake" | "sections"> & { supp
   if (!p.intake.client_email) issues.push({ message: "Client email is missing, so the proposal can't be delivered." });
   const headerGaps = findGaps(proposalMarkdown({ intake: p.intake, sections: [] }));
   for (const g of headerGaps) issues.push({ message: `Header needs: ${g}` });
+  if (p.intake.date_of_call && p.intake.date_of_call > todayInLagos()) issues.push({ message: "Date of call is in the future." });
   const price = p.intake.estimated_pricing;
   const priceProblem = price ? pricingProblem(price) : null;
   if (priceProblem) issues.push({ section: "pricing", message: `Pricing: ${priceProblem}` });

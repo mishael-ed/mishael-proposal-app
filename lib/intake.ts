@@ -65,6 +65,9 @@ function clean(value: unknown): string | null {
   return s;
 }
 
+/** Today as YYYY-MM-DD where the business is. */
+export const todayInLagos = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+
 /** Accepts YYYY-MM-DD only (what <input type=date> sends) and checks it is a real calendar date. */
 export function parseCallDate(s: string): string | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
@@ -101,6 +104,8 @@ export function validateIntake(raw: unknown, rawMaterial?: unknown): IntakeResul
   }
   if (intake.date_of_call && !parseCallDate(intake.date_of_call)) {
     errors.date_of_call = "Date of call must be a real date (YYYY-MM-DD).";
+  } else if (intake.date_of_call && intake.date_of_call > todayInLagos()) {
+    errors.date_of_call = "Date of call is in the future. Check the year.";
   }
 
   if (intake.estimated_pricing && !errors.estimated_pricing) {
