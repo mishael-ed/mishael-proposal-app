@@ -114,7 +114,8 @@ function ProposalPage() {
       body: { expected_version: p.version, ...drillBody, ...body },
     });
     setBusy(null);
-    await load();
+    // Reloading with no session would go to the sign-in page and drop the typed text.
+    if (r.ok || r.status !== 401) await load();
     if (!r.ok) {
       setActionError({ title, error: r.error });
       return false;

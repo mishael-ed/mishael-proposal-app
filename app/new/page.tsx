@@ -1,12 +1,13 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { AppShell } from "@/components/AppShell";
 import { DatePicker } from "@/components/DatePicker";
 import { useUser } from "@/components/useUser";
 import { Button, Card, ErrorBox, Field, inputCls } from "@/components/ui";
 import { TranscriptFill } from "@/components/TranscriptFill";
 import { api, type ApiError } from "@/lib/client";
+import { readDraft, saveDraft } from "@/lib/form-draft";
 import { FIELD_LABELS, looksBinary, MAX_MATERIAL_CHARS, REQUIRED_TO_GENERATE } from "@/lib/intake";
 import { COMPLETE_SAMPLE, MATERIAL_SAMPLE_INTAKE, MATERIAL_SAMPLE_TEXT, MISSING_INFO_SAMPLE } from "@/lib/samples";
 import { INTAKE_KEYS, type Intake, type IntakeKey, type Proposal } from "@/lib/types";
@@ -41,6 +42,31 @@ export default function NewProposal() {
   const missingRecommended = INTAKE_KEYS.filter((k) => !REQUIRED_TO_GENERATE.includes(k) && !form[k].trim());
   // The salesperson is the signed-in account; the server sets it whatever the form says.
   const values = { ...form, salesperson_name: user?.name ?? "" };
+
+  // What was typed comes back after a closed tab or an expired session. Restore once, then keep saving.
+  const [restored, setRestored] = useState(false);
+  const email = user?.email;
+  useEffect(() => {
+    if (!email || restored) return;
+    const t = setTimeout(() => {
+      const d = readDraft(localStorage, email);
+      if (d) {
+        setForm({ ...empty, ...d.form });
+        setMaterial(d.material);
+      }
+      setRestored(true);
+    });
+    return () => clearTimeout(t);
+  }, [email, restored]);
+  useEffect(() => {
+    if (email && restored) saveDraft(localStorage, email, { form, material });
+  }, [email, restored, form, material]);
+  const clear = () => {
+    setForm(empty);
+    setMaterial("");
+    setFromCall({});
+    setConfirmed([]);
+  };
 
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const files = [...(e.target.files ?? [])];
@@ -77,9 +103,11 @@ export default function NewProposal() {
       setBusy(false);
       setError(r.error);
       // A failed generation still created a record; take the user to it so they can retry.
+      if (r.error.proposal_id && email) saveDraft(localStorage, email, { form: empty, material: "" });
       if (r.error.proposal_id) router.push(`/proposals/${r.error.proposal_id}`);
       return;
     }
+    if (email) saveDraft(localStorage, email, { form: empty, material: "" });
     router.push(`/proposals/${r.data.proposal.id}${r.data.existing ? "?existing=1" : ""}`);
   };
 
@@ -191,6 +219,9 @@ export default function NewProposal() {
               Nothing is sent to the client. You&apos;ll review and edit the draft, then a second person approves it.
             </p>
           </Card>
+          <button type="button" onClick={clear} className="text-xs text-stone-500 underline">
+            Clear the form
+          </button>
           <Card title="Samples for testing">
             <div className="flex flex-col gap-2">
               <Button type="button" variant="secondary" onClick={() => (setForm(toForm(COMPLETE_SAMPLE)), setMaterial(""))}>

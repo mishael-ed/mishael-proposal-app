@@ -17,6 +17,11 @@ export async function api<T>(url: string, init?: { method?: string; body?: unkno
   } catch (e) {
     return { ok: false, status: 0, error: { code: "network", message: "Couldn't reach the server. Check your connection.", detail: String(e) } };
   }
+  const reading = (init?.method ?? "GET") === "GET";
+  if (res.status === 401 && !reading && url !== "/api/login") {
+    // Leaving the page would lose what was typed, so say how to carry on instead.
+    return { ok: false, status: 401, error: { code: "session_ended", message: "Your session ended, so nothing was saved. Sign in again in another tab, come back and press the button again. What you typed is still here." } };
+  }
   if (res.status === 401 && typeof window !== "undefined" && window.location.pathname !== "/login") {
     // Session expired: a full reload to the sign-in page also drops any stale client state.
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
