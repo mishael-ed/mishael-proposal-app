@@ -38,7 +38,7 @@ class SupabaseStore implements Store {
   constructor(private db: SupabaseClient) {}
 
   private fail(op: string, error: { message: string; code?: string }): never {
-    throw new AppError("storage_failed", `The proposal log could not be reached (${op}).`, 503, {
+    throw new AppError("storage_failed", `The proposal log could not be reached (${op}), so this didn't go through. It's safe to try again shortly.`, 503, {
       step: "storage",
       detail: `${error.code ?? ""} ${error.message}`.trim(),
     });

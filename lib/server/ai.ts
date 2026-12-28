@@ -107,12 +107,13 @@ async function callClaude<T>(
   await checkDailyCap(store);
   const model = config.model();
   try {
-    const res = await getClient().beta.messages.parse({
+    const format = betaZodOutputFormat(schema);
+    const res = await getClient().beta.messages.create({
       model,
       max_tokens: 16_000,
       system,
       messages: [{ role: "user", content: prompt }],
-      output_config: { effort, format: betaZodOutputFormat(schema) },
+      output_config: { effort, format: { type: format.type, schema: format.schema } },
       // If a safety classifier declines, the API re-runs the request on its recommended
       // fallback model instead of failing.
       betas: ["server-side-fallback-2026-07-01"],
@@ -128,13 +129,21 @@ async function callClaude<T>(
       });
     if (stop === "max_tokens")
       throw new AppError("ai_truncated", "The AI's answer was cut off before it finished. Try again.", 502, { step: "ai" });
-    if (stop === "schema_enforcement_failed" || !res.parsed_output)
+    if (stop === "schema_enforcement_failed")
       throw new AppError("ai_malformed", "The AI's answer didn't match the expected structure. Try again.", 502, {
         step: "ai",
         detail: `stop_reason=${stop}`,
       });
-    // Validate again ourselves rather than trust the helper's typing.
-    const checked = schema.safeParse(res.parsed_output);
+    // After a mid-answer fallback, only what the second model wrote counts.
+    const after = res.content.map((c) => c.type as string).lastIndexOf("fallback") + 1;
+    const text = res.content.slice(after).flatMap((c) => (c.type === "text" ? [c.text] : [])).join("");
+    let json: unknown;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      throw new AppError("ai_malformed", "The AI returned output we couldn't read. Try again.", 502, { step: "ai", detail: `stop_reason=${stop}` });
+    }
+    const checked = schema.safeParse(json);
     if (!checked.success)
       throw new AppError("ai_malformed", "The AI's answer was missing fields. Try again.", 502, { step: "ai", detail: checked.error.message });
     return checked.data;
