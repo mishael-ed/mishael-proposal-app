@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type MouseEvent } from "react";
 import { AppShell } from "@/components/AppShell";
 import { Card, ErrorBox } from "@/components/ui";
 import { useUser } from "@/components/useUser";
@@ -12,8 +13,17 @@ export default function ProposalLog() {
   const [proposals, setProposals] = useState<Proposal[] | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const user = useUser();
+  const router = useRouter();
   const isManager = user?.role === "manager";
   const waiting = (proposals ?? []).filter((p) => p.status === "pending_approval");
+  const sentBack = (proposals ?? []).filter((p) => p.status === "changes_requested");
+
+  // The whole row opens the proposal. The company name stays a real link for keyboard users.
+  const openRow = (e: MouseEvent, id: string) => {
+    if ((e.target as HTMLElement).closest("a") || window.getSelection()?.toString()) return;
+    if (e.ctrlKey || e.metaKey) window.open(`/proposals/${id}`, "_blank");
+    else router.push(`/proposals/${id}`);
+  };
 
   useEffect(() => {
     api<{ proposals: Proposal[] }>("/api/proposals").then((r) => (r.ok ? setProposals(r.data.proposals) : setError(r.error)));
@@ -45,21 +55,38 @@ export default function ProposalLog() {
           ) : (
             <ul className="divide-y divide-stone-100">
               {waiting.map((p) => (
-                <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                  <span>
-                    <span className="font-medium">{p.intake.company_name}</span>
-                    <span className="text-stone-500">
-                      {" "}
-                      · from {p.submitted_by} · {p.intake.estimated_pricing}
+                <li key={p.id}>
+                  <Link href={`/proposals/${p.id}`} className="-mx-2 flex flex-wrap items-center justify-between gap-2 rounded-md px-2 py-2 text-sm hover:bg-stone-50">
+                    <span>
+                      <span className="font-medium">{p.intake.company_name}</span>
+                      <span className="text-stone-500">
+                        {" "}
+                        · from {p.submitted_by} · {p.intake.estimated_pricing}
+                      </span>
                     </span>
-                  </span>
-                  <Link href={`/proposals/${p.id}`} className="rounded-md bg-stone-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-stone-700">
-                    Review
+                    <span className="rounded-md bg-stone-900 px-3 py-1.5 font-medium text-white">Review</span>
                   </Link>
                 </li>
               ))}
             </ul>
           )}
+        </Card>
+      )}
+      {user?.role === "salesperson" && sentBack.length > 0 && (
+        <Card className="mb-5 !border-amber-300 !bg-amber-50" title={`Changes requested by your manager (${sentBack.length})`}>
+          <ul className="divide-y divide-amber-200">
+            {sentBack.map((p) => (
+              <li key={p.id}>
+                <Link href={`/proposals/${p.id}`} className="-mx-2 flex flex-wrap items-center justify-between gap-2 rounded-md px-2 py-2 text-sm hover:bg-amber-100">
+                  <span>
+                    <span className="font-medium">{p.intake.company_name}</span>
+                    <span className="block text-amber-900">“{p.review_note}”</span>
+                  </span>
+                  <span className="rounded-md bg-stone-900 px-3 py-1.5 font-medium text-white">Open and fix</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
         </Card>
       )}
       {error && <ErrorBox error={error} title="Couldn't load the proposal log" />}
@@ -91,7 +118,7 @@ export default function ProposalLog() {
             </thead>
             <tbody>
               {proposals.map((p) => (
-                <tr key={p.id} className="border-b border-stone-100 last:border-0 hover:bg-stone-50">
+                <tr key={p.id} onClick={(e) => openRow(e, p.id)} className="cursor-pointer border-b border-stone-100 last:border-0 hover:bg-stone-50">
                   <td className="px-4 py-2 font-medium">
                     <Link href={`/proposals/${p.id}`} className="hover:underline">
                       {p.intake.company_name}

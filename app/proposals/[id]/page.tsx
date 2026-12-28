@@ -139,6 +139,13 @@ function ProposalPage() {
       </div>
 
       {notice && <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">{notice}</div>}
+      {p.status === "changes_requested" && p.review_note && (
+        <div className="mb-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <p className="font-semibold">{user.role === "salesperson" ? "Your manager asked for changes" : "You asked for changes"}</p>
+          <p className="mt-0.5 whitespace-pre-wrap">{p.review_note}</p>
+          {user.role === "salesperson" && <p className="mt-1 text-xs">Edit or regenerate the sections below, then submit for approval again.</p>}
+        </div>
+      )}
       {actionError && (
         <div className="mb-4">
           <ErrorBox error={actionError.error} title={actionError.title} onDismiss={() => setActionError(null)} />
@@ -283,12 +290,6 @@ function NextStep({ p, role, issues, busy, act, appStatus }: { p: Proposal; role
   if (p.status === "draft" || p.status === "changes_requested") {
     return (
       <Card title="Next step: review, then submit for approval">
-        {p.status === "changes_requested" && p.review_note && (
-          <div className="mb-3 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
-            <p className="font-semibold">Approver asked for changes</p>
-            <p>{p.review_note}</p>
-          </div>
-        )}
         <Recipient p={p} busy={busy} act={act} />
         <div className="mt-4">
           <p className="mb-1 text-xs font-semibold text-stone-700">Ready to submit?</p>
