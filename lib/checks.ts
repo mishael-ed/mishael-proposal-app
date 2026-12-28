@@ -1,6 +1,7 @@
 // Rules applied to the words the client will read, however they got there (AI, hand edit or
 // intake). Pure, so the server and the screen reach the same answer.
 import { unsupportedFigures } from "./check-ai";
+import { findMoney } from "./money";
 import type { Proposal, Section, SectionKey } from "./types";
 
 /** Fewest words a section can have and still say something. Price and timeline are checked as fields. */
@@ -37,6 +38,16 @@ export function placeholderProblem(key: SectionKey, content: string): string | n
 
 /** A price or timeline that is only filler. */
 export const isFiller = (value: string) => LEFTOVER.test(value) || /^[x.\-?_*\s]+$/i.test(value);
+
+/** A question for the salesperson when the notes quote a price the price field doesn't have. */
+export function notesPriceQuestion(material: string | null, price: string | null): string | null {
+  if (!material || !price) return null;
+  const agreed = new Set((price.match(/\d[\d,]*(\.\d+)?/g) ?? []).map((n) => Number(n.replace(/,/g, ""))));
+  const others = findMoney(material).filter((m) => !m.values.every((v) => agreed.has(v)));
+  if (!others.length) return null;
+  const quoted = [...new Set(others.map((m) => m.raw))].slice(0, 3).join(", ");
+  return `The supporting material mentions ${quoted}, but the price field says "${price}". Which is right? The proposal uses the price field.`;
+}
 
 type Source = Pick<Proposal, "intake"> & { supporting_material?: string | null };
 

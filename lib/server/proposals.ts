@@ -1,5 +1,5 @@
 import "server-only";
-import { reviewWarnings, withCurrentChecks } from "../checks";
+import { notesPriceQuestion, reviewWarnings, withCurrentChecks } from "../checks";
 import { hasMarkup, isValidEmail, validateIntake, normaliseEmail, FIELD_LABELS, MAX_EMAIL_CHARS, MAX_NAME_CHARS } from "../intake";
 import {
   AI_SECTION_KEYS,
@@ -197,7 +197,10 @@ async function runGeneration(store: Store, p: Proposal, user: User, drill: Drill
     const saved = await store.updateProposal(fresh.id, fresh.version, {
       status: "draft",
       sections,
-      open_questions: out.open_questions.map((q) => q.trim()).filter(Boolean).slice(0, 20),
+      open_questions: [notesPriceQuestion(p.supporting_material, p.intake.estimated_pricing) ?? "", ...out.open_questions]
+        .map((q) => q.trim())
+        .filter(Boolean)
+        .slice(0, 20),
       material_notes: out.material_used.map((q) => q.trim()).filter(Boolean).slice(0, 20),
       ai_model: config.aiFake() ? "test-mode" : config.model(),
       approval: null,

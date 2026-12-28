@@ -27,6 +27,16 @@ function isNegative(s: string) {
   return false;
 }
 
+const CURRENCIES: RegExp[] = [
+  /\$|\busd\b|\bdollars?\b/i,
+  /£|\bgbp\b|\bpounds?\b/i,
+  /€|\beur\b|\beuros?\b/i,
+  /₦|\bngn\b|\bnaira\b|\bN(?=\d{1,3},\d{3})/i,
+  /\bkes\b|\bshillings?\b/i,
+  /\bghs\b|\bcedis?\b/i,
+  /\bzar\b|\brand\b/i,
+];
+
 /** Why this price text can't go in front of a client, or null if it can. A missing price is handled elsewhere. */
 export function pricingProblem(price: string): string | null {
   if (isNegative(price)) return "It contains a negative amount.";
@@ -35,6 +45,9 @@ export function pricingProblem(price: string): string | null {
   if (REMARKS.test(price)) return "It contains an internal remark. The client reads this text exactly as typed.";
   if (UNDECIDED.test(price)) return "It isn't decided yet. Leave the field empty until it is.";
   if (ALTERNATIVES.test(price) && (price.match(AMOUNT)?.length ?? 0) > 1) return "It offers two different amounts. State one price, or a clear range such as $10,000 - $12,000.";
+  const currencies = CURRENCIES.filter((re) => re.test(price)).length;
+  if (/\d/.test(price) && !currencies) return "Which currency is it? Add one, such as $, £, ₦ or USD.";
+  if (currencies > 1) return "It mixes two currencies. State the price in one.";
   return null;
 }
 
