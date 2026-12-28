@@ -24,6 +24,7 @@ export interface Store {
   addEvent(e: ProposalEvent): Promise<void>;
   listEvents(proposalId: string): Promise<ProposalEvent[]>;
   countEventsSince(action: string, status: string, sinceIso: string): Promise<number>;
+  latestEvent(action: string): Promise<ProposalEvent | null>;
 }
 
 const STORE_TIMEOUT_MS = 10_000;
@@ -121,6 +122,18 @@ class SupabaseStore implements Store {
       .gte("created_at", sinceIso);
     if (error) this.fail("usage count", error);
     return count ?? 0;
+  }
+
+  async latestEvent(action: string) {
+    const { data, error } = await this.db
+      .from("proposal_events")
+      .select("*")
+      .eq("action", action)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) this.fail("settings read", error);
+    return (data as ProposalEvent) ?? null;
   }
 
   private toRow(p: Proposal): Row & Record<string, unknown> {
@@ -231,6 +244,9 @@ class FileStore implements Store {
       (d) => d.events.filter((e) => e.action === action && e.status === status && e.created_at >= sinceIso).length,
       false,
     );
+  }
+  latestEvent(action: string) {
+    return this.locked((d) => d.events.filter((e) => e.action === action).sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null, false);
   }
 }
 

@@ -12,6 +12,7 @@ import {
 } from "../sections";
 import type { Intake, Proposal, ProposalStatus, Section, SectionKey, User } from "../types";
 import { generateSections, regenerateSection } from "./ai";
+import { emailRedirect } from "./redirect";
 import { config } from "./config";
 import { renderClientEmail, emailMode, sendEmail } from "./email";
 import { clientPdf } from "./pdf";
@@ -458,7 +459,7 @@ export async function send(id: string, body: Record<string, unknown>, origin: st
     run.at("email");
     maybeDrill(drill, "email");
     let messageId: string | null = null;
-    const redirect = attachment ? config.emailRedirect() : null;
+    const redirect = attachment ? await emailRedirect(store) : null;
     const recipient = redirect ?? current.intake.client_email!;
     if (attachment) {
       messageId = (await sendEmail({ to: recipient, subject, body: emailBody, idempotencyKey: `proposal-${current.id}-${hash.slice(0, 32)}`, attachment })).id;

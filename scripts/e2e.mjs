@@ -28,7 +28,7 @@ const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "star
     // Empty values override .env.local, so real services are never used.
     SUPABASE_URL: "",
     SUPABASE_SERVICE_ROLE_KEY: "",
-    EMAIL_REDIRECT_TO: "", RESEND_API_KEY: "",
+    EMAIL_REDIRECT_TO: "inbox@example.com", RESEND_API_KEY: "",
     ANTHROPIC_API_KEY: "",
     PUBLIC_BASE_URL: "",
   },
@@ -93,6 +93,15 @@ for (const who of [SALES, OTHER, MANAGER]) {
 as(SALES);
 check("test server is isolated (file storage, no email)", await call("GET", "/api/status").then((x) => x.json.storage === "file" && x.json.email === "export"));
 if (!results.at(-1).ok) process.exit(1);
+
+// ---- test-email redirect: only a manager can change it
+const setRedirect = (to) => call("PUT", "/api/settings/email-redirect", { to });
+const redirectNow = async () => (await call("GET", "/api/status")).json.email_redirect;
+check("redirect: salesperson can't change it", (await setRedirect("someone@example.com")).status === 403);
+as(MANAGER);
+check("redirect: a bad address is refused", (await setRedirect("nope")).status === 422);
+check("redirect: manager changes it and it sticks", (await setRedirect("boss-inbox@example.com")).status === 200 && (await redirectNow()) === "boss-inbox@example.com");
+as(SALES);
 
 // ---- 1. normal generation + rerun safety
 let r = await call("POST", "/api/proposals", { intake: intake() });
