@@ -256,6 +256,38 @@ check("7. AI failure: proposal marked failed with the step and run id", r.status
 r = await call("POST", `/api/proposals/${flakyId}/generate`, ver(flaky));
 check("7. retry after AI failure produces the draft, same record", r.status === 200 && r.json.proposal.status === "draft" && r.json.proposal.id === flakyId);
 
+// ---- phase 2: helpers
+async function approvedProposal(name) {
+  as(SALES);
+  let x = (await call("POST", "/api/proposals", { intake: intake({ company_name: `${name} ${tag}` }) })).json.proposal;
+  x = (await call("POST", `/api/proposals/${x.id}/submit`, ver(x))).json.proposal;
+  as(MANAGER);
+  x = (await call("POST", `/api/proposals/${x.id}/decision`, { decision: "approve", ...ver(x) })).json.proposal;
+  as(SALES);
+  return x;
+}
+const reload = async (x) => (await call("GET", `/api/proposals/${x.id}`)).json.proposal;
+
+// ---- a stale page can't skip the check by leaving the version out
+let v = await approvedProposal("Versionless");
+r = await call("POST", `/api/proposals/${v.id}/send`, {});
+check("version: send without one is refused", r.status === 422 && r.json.error.code === "version_required");
+r = await call("PATCH", `/api/proposals/${v.id}/sections/introduction`, { content: "A different introduction with plenty of words so that it would otherwise save fine." });
+check("version: edit without one is refused, approval intact", r.status === 422 && (await reload(v)).status === "approved");
+r = await call("POST", `/api/proposals/${v.id}/send`, { expected_version: v.version - 1 });
+check("version: send from a stale page is refused", r.status === 409);
+
+// ---- approve and request changes at the same moment: one wins
+let race = (await call("POST", "/api/proposals", { intake: intake({ company_name: `Race ${tag}` }) })).json.proposal;
+race = (await call("POST", `/api/proposals/${race.id}/submit`, ver(race))).json.proposal;
+as(MANAGER);
+const both = await Promise.all([
+  call("POST", `/api/proposals/${race.id}/decision`, { decision: "approve", ...ver(race) }),
+  call("POST", `/api/proposals/${race.id}/decision`, { decision: "request_changes", note: "No", ...ver(race) }),
+]);
+check("approval: simultaneous approve and request changes, exactly one wins", both.filter((x) => x.status === 200).length === 1 && both.filter((x) => x.status === 409).length === 1, both.map((x) => x.status).join("/"));
+as(SALES);
+
 const failed = results.filter((x) => !x.ok).length;
 console.log(`\n${results.length - failed}/${results.length} passed`);
 server.kill();

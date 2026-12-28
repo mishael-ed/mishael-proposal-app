@@ -59,7 +59,10 @@ function conflict(): AppError {
 }
 
 function checkVersion(p: Proposal, expected: unknown) {
-  if (typeof expected === "number" && expected !== p.version) throw conflict();
+  if (typeof expected !== "number") {
+    throw new AppError("version_required", "Reload the page and try again. The request didn't say which version of the proposal it was looking at.", 422);
+  }
+  if (expected !== p.version) throw conflict();
 }
 
 const isStuck = (p: Proposal) => Date.now() - new Date(p.updated_at).getTime() > STUCK_AFTER_MS;
