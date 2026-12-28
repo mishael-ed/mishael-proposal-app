@@ -311,6 +311,19 @@ r = await call("POST", `/api/proposals/${w.id}/resolve`, { outcome: "arrived", .
 check("unsure: manager can record that it arrived", r.status === 200 && ["sent", "exported"].includes(r.json.proposal.status) && r.json.proposal.delivery.confirmed_by === "Mary Manager");
 as(SALES);
 
+// ---- approved and sent versions are never overwritten
+let h = await approvedProposal("History");
+const approvedText = h.history?.at(-1)?.markdown ?? "";
+r = await call("PATCH", `/api/proposals/${h.id}/sections/introduction`, { content: "This is a rewritten introduction that was added after the approval was already given to it.", ...ver(h) });
+h = r.json.proposal;
+check("history: the approved version survives a later edit", h.approval === null && h.history?.length === 1 && h.history[0].kind === "approved" && h.history[0].markdown === approvedText && !approvedText.includes("rewritten"));
+h = (await call("POST", `/api/proposals/${h.id}/submit`, ver(h))).json.proposal;
+as(MANAGER);
+h = (await call("POST", `/api/proposals/${h.id}/decision`, { decision: "approve", ...ver(h) })).json.proposal;
+as(SALES);
+h = (await call("POST", `/api/proposals/${h.id}/send`, ver(h))).json.proposal;
+check("history: each approval and the sent copy are all kept", h.history?.map((x) => x.kind).join() === "approved,approved,sent" && h.history[2].client_email === "amara.okafor@example.com");
+
 const failed = results.filter((x) => !x.ok).length;
 console.log(`\n${results.length - failed}/${results.length} passed`);
 server.kill();

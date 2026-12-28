@@ -5,6 +5,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { ActivityLog } from "@/components/ActivityLog";
 import { AppShell } from "@/components/AppShell";
 import { SectionCard } from "@/components/SectionCard";
+import { History } from "@/components/History";
 import { Button, Card, ErrorBox, Field, inputCls } from "@/components/ui";
 import { useUser } from "@/components/useUser";
 import { api, fmtTime, STATUS_LABEL, type ApiError } from "@/lib/client";
@@ -200,6 +201,7 @@ function ProposalPage() {
           )}
 
           <NextStep p={p} role={user.role} issues={issues} busy={busy} act={act} appStatus={appStatus} />
+          <History versions={p.history ?? []} />
 
           {(p.open_questions.length > 0 || p.material_notes.length > 0 || p.supporting_material) && (
             <Card title="AI notes">

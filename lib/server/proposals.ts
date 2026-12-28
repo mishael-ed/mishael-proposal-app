@@ -10,7 +10,7 @@ import {
   proposalMarkdown,
   type AiSectionKey,
 } from "../sections";
-import type { Proposal, ProposalStatus, Section, SectionKey, User } from "../types";
+import type { KeptVersion, Proposal, ProposalStatus, Section, SectionKey, User } from "../types";
 import { generateSections, regenerateSection } from "./ai";
 import { emailRedirect } from "./redirect";
 import { config, publicBaseUrl } from "./config";
@@ -90,6 +90,11 @@ function assertEditable(p: Proposal) {
     };
     throw new AppError("locked", `This proposal can't be edited. ${why[p.status] ?? ""}`.trim(), 409);
   }
+}
+
+/** The history with one more copy on the end. Entries already there are never touched. */
+function keep(p: Proposal, kind: KeptVersion["kind"], by: string): KeptVersion[] {
+  return [...(p.history ?? []), { kind, by, at: new Date().toISOString(), version: p.version, client_email: p.intake.client_email, content_hash: contentHash(p), markdown: proposalMarkdown(p) }];
 }
 
 // ---------------------------------------------------------------- generate
@@ -427,6 +432,7 @@ export async function decide(id: string, body: Record<string, unknown>, user: Us
     const saved = await store.updateProposal(p.id, p.version, {
       status: "approved",
       approval: { approved_by: approver, approved_at: new Date().toISOString(), approved_hash: hash, note },
+      history: keep(p, "approved", approver),
       review_note: note,
       last_error: null,
     });
@@ -509,6 +515,7 @@ export async function send(id: string, body: Record<string, unknown>, user: User
     maybeDrill(drill, "record");
     const done = await store.updateProposal(current.id, current.version, {
       status: mode === "email" ? "sent" : "exported",
+      history: keep(current, "sent", user.name),
       delivery: { mode, to: current.intake.client_email!, redirected_to: redirect, subject, body: emailBody, public_url: url, message_id: messageId, delivered_at: new Date().toISOString() },
       last_error: null,
     });
@@ -559,6 +566,7 @@ export async function resolveSend(id: string, body: Record<string, unknown>, use
     const { subject, body: emailBody } = renderClientEmail(p.intake, url, mode === "email");
     patch = {
       status: mode === "email" ? "sent" : "exported",
+      history: keep(p, "sent", user.name),
       delivery: { mode, to: p.intake.client_email!, redirected_to: mode === "email" ? await emailRedirect(store) : null, subject, body: emailBody, public_url: url, message_id: null, delivered_at: new Date().toISOString(), confirmed_by: user.name },
       last_error: null,
     };

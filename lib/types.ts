@@ -90,6 +90,17 @@ export interface Delivery {
   confirmed_by?: string;
 }
 
+/** A copy of exactly what was approved or sent. Only ever added to. */
+export interface KeptVersion {
+  kind: "approved" | "sent";
+  at: string;
+  by: string;
+  version: number;
+  client_email: string | null;
+  content_hash: string;
+  markdown: string;
+}
+
 export interface FinalDocument {
   markdown: string;
   content_hash: string;
@@ -128,6 +139,7 @@ export interface Proposal {
   delivery: Delivery | null;
   /** Counts deliberate resends, so each gets its own idempotency key. */
   send_attempt?: number;
+  history?: KeptVersion[];
   last_error: LastError | null;
 }
 
