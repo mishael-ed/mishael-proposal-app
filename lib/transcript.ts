@@ -89,6 +89,8 @@ export function verifyCandidates(lines: Line[], candidates: Candidate[]) {
       const { line, quote } = found[0];
       const start = line.text.toLowerCase().indexOf(quote.toLowerCase());
       value = start >= 0 ? line.text.slice(start, start + quote.length) : quote;
+      // The proposal already says "completed within".
+      if (field === "proposed_timeline") value = value.replace(/^(in|within)\s+/i, "");
       if (field === "estimated_pricing") {
         const problem = pricingProblem(value);
         if (problem) {

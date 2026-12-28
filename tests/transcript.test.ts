@@ -47,6 +47,7 @@ describe("only what was really said is offered", () => {
     const r = run("estimated_pricing", "$99,000", 3, "$14,500 fixed fee");
     expect(r.suggestions[0]).toMatchObject({ value: "$14,500 fixed fee", needsConfirm: true });
     expect(run("proposed_timeline", "3 weeks", 3, "6 weeks").suggestions[0]).toMatchObject({ value: "6 weeks", needsConfirm: true });
+    expect(run("proposed_timeline", "6 weeks", 3, "in 6 weeks").suggestions[0]).toMatchObject({ value: "6 weeks" });
   });
   it("never fills the salesperson or unknown fields", () => {
     expect(run("salesperson_name", "Sam", 1, "Thanks Amara").suggestions).toEqual([]);
