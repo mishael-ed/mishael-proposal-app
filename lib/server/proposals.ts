@@ -10,7 +10,7 @@ import {
   proposalMarkdown,
   type AiSectionKey,
 } from "../sections";
-import { CLIENT_VISIBLE, type KeptVersion, type Proposal, type ProposalStatus, type Section, type SectionKey, type User } from "../types";
+import { CLIENT_VISIBLE, type KeptVersion, type QuestionAnswer, type Proposal, type ProposalStatus, type Section, type SectionKey, type User } from "../types";
 import { generateSections, regenerateSection } from "./ai";
 import { emailRedirect } from "./redirect";
 import { config, publicBaseUrl } from "./config";
@@ -312,6 +312,28 @@ export async function regenerate(id: string, key: SectionKey, body: Record<strin
   } catch (e) {
     throw await run.fail(e, p);
   }
+}
+
+/** Records how an AI question was dealt with. It doesn't change what the client reads. */
+export async function answerQuestion(id: string, body: Record<string, unknown>, user: User) {
+  requireSalesperson(user);
+  const store = getStore();
+  const p = await loadFor(store, id, user);
+  checkVersion(p, body.expected_version);
+  assertEditable(p);
+  const question = typeof body.question === "string" ? body.question : "";
+  if (!p.open_questions.includes(question)) throw new AppError("not_found", "That question isn't on this proposal.", 404);
+  const action = body.action === "resolved" || body.action === "dismissed" ? body.action : null;
+  const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 500) : "";
+  if (!action || reason.length < 3) throw new AppError("reason_required", "Say how it was resolved, or why it doesn't matter.", 422, { fields: { reason: "Required" } });
+
+  const run = await Run.start(store, p.id, "answer_question", user.email);
+  const answer: QuestionAnswer = { action, reason, by: user.name, at: new Date().toISOString() };
+  const question_answers = { ...p.question_answers, [question]: answer };
+  const saved = await store.updateProposal(p.id, p.version, { question_answers });
+  if (!saved) throw await run.fail(conflict());
+  await run.succeed(`Question ${action}: "${question.slice(0, 120)}" (${reason})`);
+  return saved;
 }
 
 /** The only way to change the price or timeline after generation: validated like the intake, copied by code. */

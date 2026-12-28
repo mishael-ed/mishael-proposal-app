@@ -90,6 +90,13 @@ export interface Delivery {
   confirmed_by?: string;
 }
 
+export interface QuestionAnswer {
+  action: "resolved" | "dismissed";
+  reason: string;
+  by: string;
+  at: string;
+}
+
 /** A copy of exactly what was approved or sent. Only ever added to. */
 export interface KeptVersion {
   kind: "approved" | "sent";
@@ -128,6 +135,7 @@ export interface Proposal {
   supporting_material: string | null;
   sections: Section[];
   open_questions: string[];
+  question_answers?: Record<string, QuestionAnswer>;
   material_notes: string[];
   ai_model: string | null;
   submitted_hash: string | null;

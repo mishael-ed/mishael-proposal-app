@@ -6,6 +6,7 @@ import { ActivityLog } from "@/components/ActivityLog";
 import { AppShell } from "@/components/AppShell";
 import { SectionCard } from "@/components/SectionCard";
 import { History } from "@/components/History";
+import { Questions } from "@/components/Questions";
 import { Button, Card, ErrorBox, Field, inputCls } from "@/components/ui";
 import { useUser } from "@/components/useUser";
 import { api, fmtTime, STATUS_LABEL, type ApiError } from "@/lib/client";
@@ -210,11 +211,7 @@ function ProposalPage() {
               {p.open_questions.length > 0 && (
                 <>
                   <p className="text-xs font-semibold text-stone-700">Questions to clarify with the client</p>
-                  <ul className="mt-1 mb-3 list-disc pl-4 text-sm">
-                    {p.open_questions.map((q) => (
-                      <li key={q}>{q}</li>
-                    ))}
-                  </ul>
+                  <Questions p={p} locked={locked} onAnswer={(question, action, reason) => act("question", "Couldn't record the answer", `/api/proposals/${p.id}/questions`, "POST", { question, action, reason })} />
                 </>
               )}
               {p.supporting_material && (

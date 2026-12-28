@@ -361,6 +361,16 @@ check("transcript: an unconfirmed price is refused", r.status === 422 && !!r.jso
 r = await call("POST", "/api/proposals", { intake: callIntake, transcript: { filled: ["estimated_pricing"], confirmed: ["estimated_pricing"] } });
 check("transcript: once confirmed it generates, and the confirmation is logged", r.status === 201 && (await call("GET", `/api/proposals/${r.json.proposal.id}`)).json.events.some((e) => /Confirmed by/.test(e.message)));
 
+// ---- open questions from the AI are answered or dismissed with a reason
+let oq = (await call("POST", "/api/proposals", { intake: intake({ company_name: `Asks ${tag}`, goals_and_objectives: "" }) })).json.proposal;
+const question = oq.open_questions[0];
+r = await call("POST", `/api/proposals/${oq.id}/questions`, { question, action: "dismissed", reason: " ", ...ver(oq) });
+check("questions: dismissing needs a reason", !!question && r.status === 422);
+r = await call("POST", `/api/proposals/${oq.id}/questions`, { question, action: "dismissed", reason: "Client will confirm goals at kickoff", ...ver(oq) });
+check("questions: the answer is kept with who and why", r.status === 200 && r.json.proposal.question_answers[question].by === "Sam Sales");
+r = await call("POST", `/api/proposals/${oq.id}/questions`, { question: "Never asked?", action: "resolved", reason: "x y z", ...ver(r.json.proposal) });
+check("questions: only real questions can be answered", r.status === 404);
+
 const failed = results.filter((x) => !x.ok).length;
 console.log(`\n${results.length - failed}/${results.length} passed`);
 server.kill();

@@ -133,12 +133,19 @@ export interface BlockingIssue {
 }
 
 /** Everything that must be resolved before a proposal can go to an approver. */
-export function blockingIssues(p: Pick<Proposal, "intake" | "sections"> & { supporting_material?: string | null; confirmed_email?: string | null }): BlockingIssue[] {
+export function blockingIssues(p: Pick<Proposal, "intake" | "sections"> & {
+  supporting_material?: string | null;
+  confirmed_email?: string | null;
+  open_questions?: string[];
+  question_answers?: Proposal["question_answers"];
+}): BlockingIssue[] {
   const issues: BlockingIssue[] = [];
   if (!p.intake.client_email) issues.push({ message: "Client email is missing, so the proposal can't be delivered." });
   const to = p.intake.client_email;
   const hint = to ? suggestEmail(to) : null;
   if (hint && p.confirmed_email !== to) issues.push({ message: `Check the client email: did you mean ${hint}? Correct it, or confirm it is right.` });
+  const open = (p.open_questions ?? []).filter((q) => !p.question_answers?.[q]).length;
+  if (open) issues.push({ message: `${open} open question${open === 1 ? "" : "s"} from the AI to resolve or dismiss.` });
   const headerGaps = findGaps(proposalMarkdown({ intake: p.intake, sections: [] }));
   for (const g of headerGaps) issues.push({ message: `Header needs: ${g}` });
   for (const key of NAME_FIELDS) {
