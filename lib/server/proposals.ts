@@ -1,6 +1,6 @@
 import "server-only";
 import { reviewWarnings, withCurrentChecks } from "../checks";
-import { isValidEmail, validateIntake, FIELD_LABELS } from "../intake";
+import { hasMarkup, isValidEmail, validateIntake, FIELD_LABELS } from "../intake";
 import {
   AI_SECTION_KEYS,
   blockingIssues,
@@ -368,10 +368,11 @@ export async function updateRecipient(id: string, body: Record<string, unknown>,
   const p = await loadFor(store, id, user);
   checkVersion(p, body.expected_version);
   assertEditable(p);
-  const name = typeof body.client_name === "string" ? body.client_name.trim() : "";
+  const name = typeof body.client_name === "string" ? body.client_name.replace(/\s+/g, " ").trim() : "";
   const email = typeof body.client_email === "string" ? body.client_email.trim().toLowerCase() : "";
   const fields: Record<string, string> = {};
   if (!name) fields.client_name = `${FIELD_LABELS.client_name} is required.`;
+  else if (hasMarkup(name)) fields.client_name = `${FIELD_LABELS.client_name} can't contain HTML tags.`;
   if (!isValidEmail(email)) fields.client_email = "Enter a valid email address.";
   if (Object.keys(fields).length) throw new AppError("invalid_recipient", "Check the client details.", 422, { fields });
 

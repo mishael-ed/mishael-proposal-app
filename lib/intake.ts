@@ -37,6 +37,9 @@ export const RECOMMENDED: IntakeKey[] = [
 ];
 
 export const MAX_FIELD_CHARS = 5_000;
+/** Names go into titles, file names and the email subject: one line, no markup. */
+export const NAME_FIELDS: IntakeKey[] = ["client_name", "company_name", "salesperson_name"];
+export const hasMarkup = (s: string) => /<\/?[a-z!][^>]*>/i.test(s);
 export const MAX_MATERIAL_CHARS = 40_000;
 
 // Values people type when they don't actually know. Treated as missing, never as a real value.
@@ -91,7 +94,9 @@ export function validateIntake(raw: unknown, rawMaterial?: unknown): IntakeResul
       intake[key] = null;
       continue;
     }
-    const s = clean(v);
+    let s = clean(v);
+    if (s && (NAME_FIELDS.includes(key) || key === "client_email")) s = s.replace(/[\s\u0000-\u001f\u2028\u2029]+/g, " ");
+    if (s && NAME_FIELDS.includes(key) && hasMarkup(s)) errors[key] = `${FIELD_LABELS[key]} can't contain HTML tags.`;
     if (s && s.length > MAX_FIELD_CHARS) {
       errors[key] = `${FIELD_LABELS[key]} is ${s.length.toLocaleString()} characters; the limit is ${MAX_FIELD_CHARS.toLocaleString()}.`;
     }
