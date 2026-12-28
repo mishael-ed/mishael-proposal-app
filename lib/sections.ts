@@ -1,6 +1,6 @@
 // Proposal structure (adapted from assets/proposal-template.md) and the deterministic parts of it.
 // Pure: safe to import from client components.
-import { isFiller, placeholderProblem } from "./checks";
+import { isFiller, placeholderProblem, unconfirmed } from "./checks";
 import { FIELD_LABELS } from "./intake";
 import { pricingProblem } from "./money";
 import type { Intake, IntakeKey, Proposal, Section, SectionKey, SectionSource } from "./types";
@@ -131,7 +131,7 @@ export interface BlockingIssue {
 }
 
 /** Everything that must be resolved before a proposal can go to an approver. */
-export function blockingIssues(p: Pick<Proposal, "intake" | "sections">): BlockingIssue[] {
+export function blockingIssues(p: Pick<Proposal, "intake" | "sections"> & { supporting_material?: string | null }): BlockingIssue[] {
   const issues: BlockingIssue[] = [];
   if (!p.intake.client_email) issues.push({ message: "Client email is missing, so the proposal can't be delivered." });
   const headerGaps = findGaps(proposalMarkdown({ intake: p.intake, sections: [] }));
@@ -152,9 +152,8 @@ export function blockingIssues(p: Pick<Proposal, "intake" | "sections">): Blocki
     const unfinished = s.content.trim() ? placeholderProblem(s.key, s.content) : "is empty";
     if (unfinished) issues.push({ section: s.key, message: `${s.title} ${unfinished}.` });
     for (const g of findGaps(s.content)) issues.push({ section: s.key, message: `${s.title} needs input: ${g}` });
-    if (s.warnings.length && !s.warnings_acknowledged) {
-      issues.push({ section: s.key, message: `${s.title} has ${s.warnings.length} figure(s) to check.` });
-    }
+    const pending = unconfirmed(s, p).length;
+    if (pending) issues.push({ section: s.key, message: `${s.title} has ${pending} item(s) to check.` });
     if (s.content.includes("{{")) issues.push({ section: s.key, message: `${s.title} contains an unfilled template placeholder.` });
   }
   return issues;

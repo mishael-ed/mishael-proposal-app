@@ -56,7 +56,7 @@ describe("deterministic sections", () => {
     const issues = blockingIssues({ intake, sections }).map((i) => i.message).join(" | ");
     expect(issues).toMatch(/Client email is missing/);
     expect(issues).toMatch(/needs input: goals/);
-    expect(issues).toMatch(/figure\(s\) to check/);
+    expect(issues).toMatch(/item\(s\) to check/);
   });
 
   it("produces the template structure", () => {

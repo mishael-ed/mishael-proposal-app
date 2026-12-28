@@ -1,12 +1,13 @@
-// Checks on AI-written text before it is stored or shown. Pure.
+import { findMoney, toNumber, type MoneyMention } from "./money";
+import type { Intake } from "./types";
+// Checks on AI-written and hand-typed text. Pure.
 //
 // Known limit: passing these checks does not prove the prose is right. It only proves the
 // figures it contains can be found in what the salesperson supplied. A sentence can misuse a
 // real figure, or say something false without any figure at all. That is why a human approves.
 
+/** Figures other than money, which has its own, stricter rule. */
 const FIGURE_PATTERNS: RegExp[] = [
-  /[$£€₦]\s?\d[\d,]*(?:\.\d+)?\s?(?:k|m|bn|million|billion|thousand)?\b/gi, // money with a symbol
-  /\b\d[\d,]*(?:\.\d+)?\s?(?:usd|gbp|eur|ngn|dollars|pounds|naira)\b/gi, // money with a code
   /\b\d+(?:\.\d+)?\s?%/g, // percentages
   /\b\d+(?:\.\d+)?\s?(?:-|to|–)?\s?\d*\s?(?:business\s)?(?:hours?|days?|weeks?|months?|years?|sprints?)\b/gi, // durations
   /\b\d+(?:\.\d+)?x\b/gi, // multipliers like "3x"
@@ -32,24 +33,46 @@ function numbersIn(s: string): string[] {
 }
 
 export function extractFigures(text: string): string[] {
-  const found = new Set<string>();
+  const found = new Set<string>(findMoney(text).map((m) => m.raw));
   for (const re of FIGURE_PATTERNS) for (const m of text.matchAll(re)) found.add(m[0].trim());
   return [...found];
 }
 
+export type FigureSource = string | { intake: Intake; supporting_material: string | null };
+
 /**
- * Flags figures in AI text whose numbers do not appear anywhere in the source (intake +
- * supporting material). Matching is on the numbers, so "8 weeks" is supported by
- * "about eight weeks" but "$12,000" is not supported by "$10,000".
+ * Flags figures the salesperson didn't supply.
+ *
+ * Money is strict: it must equal an amount in the intake, in the same currency. A count that
+ * happens to share the number, or an amount in the supporting notes (often another client's
+ * price), doesn't justify it.
+ *
+ * Percentages and durations are looser: the number must appear somewhere in the intake or
+ * notes, so "8 weeks" is supported by "about eight weeks".
  */
-export function unsupportedFigures(aiText: string, source: string): string[] {
-  const srcNums = new Set(numbersIn(source));
-  const out: string[] = [];
-  for (const fig of extractFigures(aiText)) {
-    const nums = numbersIn(fig);
-    if (nums.length && nums.some((n) => !srcNums.has(n))) out.push(fig);
+export function unsupportedFigures(text: string, source: FigureSource): string[] {
+  const intakeText = typeof source === "string" ? source : Object.values(source.intake).filter(Boolean).join("\n");
+  const allText = typeof source === "string" ? source : `${intakeText}\n${source.supporting_material ?? ""}`;
+  const agreed = findMoney(intakeText);
+  // The price field may be typed without a currency sign ("14500 fixed").
+  const price = typeof source === "string" ? "" : (source.intake.estimated_pricing ?? "");
+  const priceNumbers = (price.match(/\d[\d,]*(\.\d+)?/g) ?? []).map((n) => toNumber(n));
+  const counted = new Set(numbersIn(intakeText).map(Number));
+  const isAgreed = (value: number, currency: MoneyMention["currency"]) =>
+    agreed.some((a) => a.values.includes(value) && (!currency || !a.currency || a.currency === currency)) ||
+    (priceNumbers.includes(value) && !agreed.length);
+
+  const out = findMoney(text)
+    .filter((m) => !m.values.every((v) => isAgreed(v, m.currency) || (m.kind === "short" && counted.has(v))))
+    .map((m) => m.raw);
+
+  const srcNums = new Set(numbersIn(allText));
+  for (const re of FIGURE_PATTERNS) {
+    for (const m of text.matchAll(re)) {
+      if (numbersIn(m[0]).some((n) => !srcNums.has(n))) out.push(m[0].trim());
+    }
   }
-  return out;
+  return [...new Set(out)];
 }
 
 export interface AiTextProblem {

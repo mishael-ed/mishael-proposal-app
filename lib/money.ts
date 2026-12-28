@@ -37,3 +37,79 @@ export function pricingProblem(price: string): string | null {
   if (ALTERNATIVES.test(price) && (price.match(AMOUNT)?.length ?? 0) > 1) return "It offers two different amounts. State one price, or a clear range such as $10,000 - $12,000.";
   return null;
 }
+
+// ---------------------------------------------------------------- finding amounts in prose
+
+export interface MoneyMention {
+  raw: string;
+  values: number[];
+  currency: "usd" | "gbp" | "eur" | "ngn" | null;
+  /** "marked": has a currency. "short": 5k, 2 grand. "unit": 12 per seat. */
+  kind: "marked" | "short" | "unit";
+}
+
+const UNITS: Record<string, number> = {
+  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+  thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30,
+  forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+};
+const SCALES: Record<string, number> = { thousand: 1e3, grand: 1e3, k: 1e3, million: 1e6, m: 1e6, billion: 1e9, bn: 1e9 };
+
+const WORD = `(?:${[...Object.keys(UNITS), "hundred", "thousand", "million", "billion"].join("|")})`;
+const WORDS = `(?:\\ba\\s+(?=hundred|thousand|million|billion))?\\b${WORD}\\b(?:[\\s-]+(?:and\\s+)?${WORD}\\b)*`;
+const NUM = `(?:\\d(?:[\\d.,]*\\d)?|${WORDS})`;
+const SCALE = `(?:\\s?(?:k|m|bn)(?![a-z])|\\s+(?:thousand|million|billion|grand)\\b)?`;
+const RANGE = `${NUM}${SCALE}(?:\\s?(?:-|–|—|to)\\s?(?:[$£€₦]\\s?)?${NUM}${SCALE})?`;
+const CURRENCY_WORD = `(?:dollars?|pounds?|euros?|naira|usd|gbp|eur|ngn)\\b`;
+
+const MENTIONS: [MoneyMention["kind"], RegExp][] = [
+  ["marked", new RegExp(`(?:[$£€₦]|\\b(?:usd|gbp|eur|ngn)\\b|\\bN(?=\\d{1,3},\\d{3}))\\s?${RANGE}`, "gi")],
+  ["marked", new RegExp(`(?<![$£€₦\\w.,])${RANGE}\\s?${CURRENCY_WORD}`, "gi")],
+  ["unit", new RegExp(`(?<![\\w.,])${NUM}${SCALE}\\s?(?:per|/|a)\\s?(?:seat|user|licen[cs]e)s?\\b`, "gi")],
+  ["short", new RegExp(`(?<![\\w.,])\\d(?:[\\d.,]*\\d)?\\s?(?:k|grand)(?![a-z])`, "gi")],
+];
+
+export function toNumber(text: string): number {
+  if (/^\d/.test(text)) {
+    return Number(/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(text) ? text.replace(/\./g, "").replace(",", ".") : text.replace(/,/g, ""));
+  }
+  let total = 0;
+  let current = 0;
+  for (const w of text.toLowerCase().split(/[\s-]+/)) {
+    if (w === "a") current = 1;
+    else if (w in UNITS) current += UNITS[w];
+    else if (w === "hundred") current *= 100;
+    else if (w in SCALES) {
+      total += current * SCALES[w];
+      current = 0;
+    }
+  }
+  return total + current;
+}
+
+function currencyOf(s: string): MoneyMention["currency"] {
+  if (/\$|usd|dollar/i.test(s)) return "usd";
+  if (/£|gbp|pound/i.test(s)) return "gbp";
+  if (/€|eur/i.test(s)) return "eur";
+  if (/₦|ngn|naira|\bN\d/i.test(s)) return "ngn";
+  return null;
+}
+
+function valuesIn(s: string): number[] {
+  const re = new RegExp(`(${NUM})(\\s?(?:k|m|bn)(?![a-z])|\\s+(?:thousand|million|billion|grand)\\b)?`, "gi");
+  return [...s.matchAll(re)].map((m) => toNumber(m[1]) * (SCALES[m[2]?.trim().toLowerCase() ?? ""] ?? 1));
+}
+
+export function findMoney(text: string): MoneyMention[] {
+  const found: MoneyMention[] = [];
+  const taken: [number, number][] = [];
+  for (const [kind, re] of MENTIONS) {
+    for (const m of text.matchAll(re)) {
+      const [start, end] = [m.index, m.index + m[0].length];
+      if (taken.some(([a, b]) => start < b && end > a)) continue;
+      taken.push([start, end]);
+      found.push({ raw: m[0].trim(), values: valuesIn(m[0]), currency: currencyOf(m[0]), kind });
+    }
+  }
+  return found;
+}

@@ -123,7 +123,7 @@ export function SectionCard({
 
       {section.warnings.length > 0 && !editing && (
         <div className={`border-t px-4 py-2.5 text-xs ${section.warnings_acknowledged ? "border-stone-100 text-stone-500" : "border-amber-200 bg-amber-50 text-amber-900"}`}>
-          <p className="font-semibold">{section.warnings_acknowledged ? "Figures checked by salesperson" : "Check these figures. They aren't in your intake or notes:"}</p>
+          <p className="font-semibold">{section.warnings_acknowledged ? "Checked by salesperson" : "Confirm these before submitting:"}</p>
           <ul className="mt-1 list-disc pl-4">
             {section.warnings.map((w) => (
               <li key={w}>{w}</li>

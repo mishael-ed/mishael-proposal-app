@@ -1,5 +1,5 @@
 import "server-only";
-import { unsupportedFigures } from "../check-ai";
+import { reviewWarnings, withCurrentChecks } from "../checks";
 import { isValidEmail, validateIntake, FIELD_LABELS } from "../intake";
 import {
   AI_SECTION_KEYS,
@@ -40,7 +40,8 @@ async function loadFor(store: Store, id: string, user: User): Promise<Proposal> 
   const p = await load(store, id);
   // Same answer as a missing record, so ids can't be probed.
   if (!canSee(user, p)) throw new AppError("not_found", "That proposal doesn't exist.", 404);
-  return p;
+  // Delivered proposals are history and are shown as they were.
+  return EDITABLE.includes(p.status) ? withCurrentChecks(p) : p;
 }
 
 function requireSalesperson(user: User) {
@@ -62,17 +63,6 @@ function checkVersion(p: Proposal, expected: unknown) {
 }
 
 const isStuck = (p: Proposal) => Date.now() - new Date(p.updated_at).getTime() > STUCK_AFTER_MS;
-
-/** All text the salesperson supplied. AI figures are checked against this. */
-function sourceText(intake: Intake, material: string | null) {
-  return [...Object.values(intake), material ?? ""].filter(Boolean).join("\n");
-}
-
-function figureWarnings(text: string, p: Pick<Proposal, "intake" | "supporting_material">): string[] {
-  return unsupportedFigures(text, sourceText(p.intake, p.supporting_material)).map(
-    (f) => `"${f}" doesn't appear in the intake or supporting material. Check it is correct.`,
-  );
-}
 
 /**
  * Any change to client-visible content while awaiting or holding approval sends the proposal
@@ -172,7 +162,7 @@ async function runGeneration(store: Store, p: Proposal, user: User, drill: Drill
     const now = new Date().toISOString();
     const fixed = buildDeterministicSections(p.intake);
     const sections: Section[] = [
-      ...AI_SECTION_KEYS.map((k) => makeSection(k, out[k].trim(), figureWarnings(out[k], p), now)),
+      ...AI_SECTION_KEYS.map((k) => makeSection(k, out[k].trim(), reviewWarnings({ content: out[k], source: "ai" }, p), now)),
       makeSection("timeline", fixed.timeline, [], now),
       makeSection("pricing", fixed.pricing, [], now),
       makeSection("next_steps", fixed.next_steps, [], now),
@@ -236,17 +226,21 @@ export async function editSection(id: string, key: SectionKey, body: Record<stri
           content,
           previous_content: s.content,
           edited_by_human: true,
-          warnings: s.source === "ai" ? figureWarnings(content, p) : [],
+          warnings: reviewWarnings({ content, source: s.source }, p),
           warnings_acknowledged: false,
           updated_at: new Date().toISOString(),
         },
   );
   if (!p.sections.some((s) => s.key === key)) throw new AppError("not_found", "That section doesn't exist.", 404);
 
+  const before = p.sections.find((s) => s.key === key)!.warnings.length;
+  const after = sections.find((s) => s.key === key)!.warnings.length;
   const run = await Run.start(store, p.id, "edit_section", user.email);
   const saved = await store.updateProposal(p.id, p.version, { sections, ...contentChangePatch(p) });
   if (!saved) throw await run.fail(conflict());
-  await run.succeed(`${key} edited by hand${p.status === "approved" || p.status === "pending_approval" ? "; approval withdrawn" : ""}`);
+  await run.succeed(
+    `${key} edited by hand${p.status === "approved" || p.status === "pending_approval" ? "; approval withdrawn" : ""}${after < before ? `; ${before - after} warning(s) no longer apply` : ""}`,
+  );
   return saved;
 }
 
@@ -280,7 +274,7 @@ export async function regenerate(id: string, key: SectionKey, body: Record<strin
             content: out.content.trim(),
             previous_content: s.content,
             edited_by_human: false,
-            warnings: figureWarnings(out.content, p),
+            warnings: reviewWarnings({ content: out.content, source: "ai" }, p),
             warnings_acknowledged: false,
             updated_at: new Date().toISOString(),
           },
@@ -482,7 +476,8 @@ export async function send(id: string, body: Record<string, unknown>, user: User
     run.at("document");
     maybeDrill(drill, "document");
     const markdown = proposalMarkdown(current);
-    const problems = blockingIssues(current).map((i) => i.message);
+    // A resumed send already passed these, and the client may already have the email.
+    const problems = resuming ? [] : blockingIssues(current).map((i) => i.message);
     if (problems.length) {
       throw new AppError("document_invalid", `The final document failed its checks, so nothing was sent. ${problems.join(" ")} Edit the proposal and get it approved again.`, 422, { detail: problems.join("; ") });
     }
