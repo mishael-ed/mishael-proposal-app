@@ -45,6 +45,14 @@ export interface Section {
   updated_at: string;
 }
 
+export type Role = "salesperson" | "manager";
+
+export interface User {
+  email: string;
+  name: string;
+  role: Role;
+}
+
 export type ProposalStatus =
   | "generating"
   | "generation_failed"
@@ -91,6 +99,8 @@ export interface LastError {
 export interface Proposal {
   id: string;
   fingerprint: string;
+  /** Email of the salesperson who owns it. Missing on records made before accounts existed. */
+  created_by?: string;
   status: ProposalStatus;
   version: number;
   created_at: string;

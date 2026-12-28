@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { Card, ErrorBox } from "@/components/ui";
+import { useUser } from "@/components/useUser";
 import { api, fmtTime, STATUS_LABEL, type ApiError } from "@/lib/client";
 import type { Proposal } from "@/lib/types";
 
@@ -10,6 +11,9 @@ import type { Proposal } from "@/lib/types";
 export default function ProposalLog() {
   const [proposals, setProposals] = useState<Proposal[] | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  const user = useUser();
+  const isManager = user?.role === "manager";
+  const waiting = (proposals ?? []).filter((p) => p.status === "pending_approval");
 
   useEffect(() => {
     api<{ proposals: Proposal[] }>("/api/proposals").then((r) => (r.ok ? setProposals(r.data.proposals) : setError(r.error)));
@@ -22,7 +26,7 @@ export default function ProposalLog() {
       <div className="mb-5 flex items-end justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Proposal log</h1>
-          <p className="text-sm text-stone-500">Every proposal, its status, and who approved it. Open one to review, approve or send.</p>
+          <p className="text-sm text-stone-500">{isManager ? "The whole team's pipeline. Proposals waiting for your decision are at the top." : "Your proposals, their status, and who approved them."}</p>
         </div>
         {proposals && (
           <div className="flex gap-2 text-xs">
@@ -34,12 +38,41 @@ export default function ProposalLog() {
           </div>
         )}
       </div>
+      {isManager && proposals && (
+        <Card className="mb-5" title={`Waiting for your approval (${waiting.length})`}>
+          {waiting.length === 0 ? (
+            <p className="text-sm text-stone-500">Nothing to review right now.</p>
+          ) : (
+            <ul className="divide-y divide-stone-100">
+              {waiting.map((p) => (
+                <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                  <span>
+                    <span className="font-medium">{p.intake.company_name}</span>
+                    <span className="text-stone-500">
+                      {" "}
+                      · from {p.submitted_by} · {p.intake.estimated_pricing}
+                    </span>
+                  </span>
+                  <Link href={`/proposals/${p.id}`} className="rounded-md bg-stone-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-stone-700">
+                    Review
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
       {error && <ErrorBox error={error} title="Couldn't load the proposal log" />}
       {!proposals && !error && <p className="text-sm text-stone-500">Loading…</p>}
       {proposals && proposals.length === 0 && (
         <Card>
           <p className="text-sm text-stone-600">
-            No proposals yet. <Link className="underline" href="/new">Create the first one</Link>.
+            No proposals yet.{" "}
+            {user?.role === "salesperson" && (
+              <Link className="underline" href="/new">
+                Create the first one
+              </Link>
+            )}
           </p>
         </Card>
       )}

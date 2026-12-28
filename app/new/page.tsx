@@ -2,6 +2,8 @@
 import { useRouter } from "next/navigation";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { AppShell } from "@/components/AppShell";
+import { DatePicker } from "@/components/DatePicker";
+import { useUser } from "@/components/useUser";
 import { Button, Card, ErrorBox, Field, inputCls } from "@/components/ui";
 import { api, type ApiError } from "@/lib/client";
 import { FIELD_LABELS, MAX_MATERIAL_CHARS, REQUIRED_TO_GENERATE } from "@/lib/intake";
@@ -23,6 +25,7 @@ const toForm = (i: Intake) => Object.fromEntries(INTAKE_KEYS.map((k) => [k, i[k]
 
 export default function NewProposal() {
   const router = useRouter();
+  const user = useUser();
   const [form, setForm] = useState(empty);
   const [material, setMaterial] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,6 +35,8 @@ export default function NewProposal() {
   const set = (k: IntakeKey) => (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
   const fieldErr = (k: string) => error?.fields?.[k];
   const missingRecommended = INTAKE_KEYS.filter((k) => !REQUIRED_TO_GENERATE.includes(k) && !form[k].trim());
+  // The salesperson is the signed-in account; the server sets it whatever the form says.
+  const values = { ...form, salesperson_name: user?.name ?? "" };
 
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const files = [...(e.target.files ?? [])];
@@ -54,7 +59,7 @@ export default function NewProposal() {
     setError(null);
     const r = await api<{ proposal: Proposal; existing: boolean }>("/api/proposals", {
       method: "POST",
-      body: { intake: form, supporting_material: material },
+      body: { intake: values, supporting_material: material },
     });
     if (!r.ok) {
       setBusy(false);
@@ -65,6 +70,16 @@ export default function NewProposal() {
     }
     router.push(`/proposals/${r.data.proposal.id}${r.data.existing ? "?existing=1" : ""}`);
   };
+
+  if (user?.role === "manager") {
+    return (
+      <AppShell>
+        <Card>
+          <p className="text-sm">Proposals are written by salespeople. As a manager, you review and approve them from the proposal log.</p>
+        </Card>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell>
@@ -81,12 +96,17 @@ export default function NewProposal() {
             <div className="grid gap-4 sm:grid-cols-2">
               {(["client_name", "client_email", "company_name", "date_of_call", "salesperson_name"] as IntakeKey[]).map((k) => (
                 <Field key={k} label={FIELD_LABELS[k]} required={REQUIRED_TO_GENERATE.includes(k)} error={fieldErr(k)} hint={HINTS[k]}>
-                  <input
-                    type={k === "client_email" ? "email" : k === "date_of_call" ? "date" : "text"}
-                    value={form[k]}
-                    onChange={set(k)}
-                    className={inputCls}
-                  />
+                  {k === "date_of_call" ? (
+                    <DatePicker value={form[k]} onChange={(v) => setForm((f) => ({ ...f, date_of_call: v }))} />
+                  ) : (
+                    <input
+                      type={k === "client_email" ? "email" : "text"}
+                      value={values[k]}
+                      onChange={set(k)}
+                      readOnly={k === "salesperson_name"}
+                      className={`${inputCls} read-only:bg-stone-100 read-only:text-stone-500`}
+                    />
+                  )}
                 </Field>
               ))}
             </div>

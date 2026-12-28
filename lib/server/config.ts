@@ -22,8 +22,7 @@ export const config = {
   resendKey: () => env("RESEND_API_KEY"),
   emailFrom: () => env("EMAIL_FROM") ?? "Koya Talent Proposals <onboarding@resend.dev>",
 
-  appPasscode: () => env("APP_PASSCODE"),
-  approverCode: () => env("APPROVER_CODE"),
+  appUsers: () => env("APP_USERS"),
   sessionSecret: () => env("SESSION_SECRET"),
 
   /** Lets the demo force a failure at a named step. Off unless explicitly enabled. */

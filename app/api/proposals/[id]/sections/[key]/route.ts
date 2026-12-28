@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireUser } from "@/lib/server/auth";
 import { AppError, errorResponse } from "@/lib/server/errors";
 import { readJson } from "@/lib/server/http";
 import { acknowledgeWarnings, editSection, regenerate } from "@/lib/server/proposals";
@@ -18,7 +19,7 @@ async function params(ctx: RouteContext<"/api/proposals/[id]/sections/[key]">) {
 export async function PATCH(req: Request, ctx: RouteContext<"/api/proposals/[id]/sections/[key]">) {
   try {
     const { id, key } = await params(ctx);
-    return NextResponse.json({ proposal: await editSection(id, key, await readJson(req)) });
+    return NextResponse.json({ proposal: await editSection(id, key, await readJson(req), await requireUser(req)) });
   } catch (e) {
     return errorResponse(e);
   }
@@ -28,11 +29,12 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/proposals/[id]
 export async function POST(req: Request, ctx: RouteContext<"/api/proposals/[id]/sections/[key]">) {
   try {
     const { id, key } = await params(ctx);
+    const user = await requireUser(req);
     const body = await readJson(req);
-    if (body.action === "acknowledge") return NextResponse.json({ proposal: await acknowledgeWarnings(id, key, body) });
+    if (body.action === "acknowledge") return NextResponse.json({ proposal: await acknowledgeWarnings(id, key, body, user) });
     if (body.action === "regenerate") {
       rateLimit(req, "regenerate", 10);
-      return NextResponse.json({ proposal: await regenerate(id, key, body, readDrill(body.drill)) });
+      return NextResponse.json({ proposal: await regenerate(id, key, body, user, readDrill(body.drill)) });
     }
     throw new AppError("bad_action", "Unknown section action.", 400);
   } catch (e) {

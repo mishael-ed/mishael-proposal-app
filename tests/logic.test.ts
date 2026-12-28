@@ -108,12 +108,12 @@ describe("markdown rendering", () => {
 });
 
 describe("session cookie", () => {
-  it("verifies its own signature and rejects tampering or expiry", async () => {
-    const v = await signSession("secret", 1_000);
-    expect(await verifySession("secret", v, 2_000)).toBe(true);
-    expect(await verifySession("other", v, 2_000)).toBe(false);
-    expect(await verifySession("secret", v.replace(/.$/, (c) => (c === "a" ? "b" : "a")), 2_000)).toBe(false);
-    expect(await verifySession("secret", v, 1_000 + 13 * 3600 * 1000)).toBe(false);
-    expect(await verifySession("secret", undefined)).toBe(false);
+  it("returns the signed-in email and rejects tampering or expiry", async () => {
+    const v = await signSession("secret", "sam.lee@example.com", 1_000);
+    expect(await verifySession("secret", v, 2_000)).toBe("sam.lee@example.com");
+    expect(await verifySession("other", v, 2_000)).toBeNull();
+    expect(await verifySession("secret", v.replace("sam", "boss"), 2_000)).toBeNull();
+    expect(await verifySession("secret", v, 1_000 + 13 * 3600 * 1000)).toBeNull();
+    expect(await verifySession("secret", undefined)).toBeNull();
   });
 });

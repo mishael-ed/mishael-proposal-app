@@ -31,6 +31,8 @@ export function maybeDrill(drill: DrillStep | null, step: DrillStep) {
 export class Run {
   readonly id = newId();
   step = "start";
+  /** Who did it, recorded on every entry of the run. */
+  private actor: string | null = null;
 
   private constructor(
     private store: Store,
@@ -39,8 +41,9 @@ export class Run {
     private drill: DrillStep | null,
   ) {}
 
-  static async start(store: Store, proposalId: string | null, action: string, drill: DrillStep | null = null) {
+  static async start(store: Store, proposalId: string | null, action: string, actor: string, drill: DrillStep | null = null) {
     const run = new Run(store, proposalId, action, drill);
+    run.actor = actor;
     try {
       maybeDrill(drill, "logging");
       await run.record("started", `${action} started`);
@@ -69,7 +72,7 @@ export class Run {
       step: this.step,
       status,
       message,
-      detail,
+      detail: this.actor ? { by: this.actor, ...detail } : detail,
       created_at: new Date().toISOString(),
     });
   }

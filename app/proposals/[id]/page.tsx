@@ -6,10 +6,11 @@ import { ActivityLog } from "@/components/ActivityLog";
 import { AppShell } from "@/components/AppShell";
 import { SectionCard } from "@/components/SectionCard";
 import { Button, Card, ErrorBox, Field, inputCls } from "@/components/ui";
+import { useUser } from "@/components/useUser";
 import { api, fmtTime, STATUS_LABEL, type ApiError } from "@/lib/client";
 import { renderClientEmail } from "@/lib/email-template";
 import { blockingIssues, formatCallDate, proposalTitle } from "@/lib/sections";
-import type { Proposal, ProposalEvent, SectionKey } from "@/lib/types";
+import type { Proposal, ProposalEvent, Role, SectionKey } from "@/lib/types";
 
 interface Loaded {
   proposal: Proposal;
@@ -18,7 +19,6 @@ interface Loaded {
 interface AppStatus {
   email: "email" | "export";
   failure_drills: boolean;
-  approvals: string;
 }
 
 const DRILLS = [
@@ -42,6 +42,7 @@ export default function Page() {
 function ProposalPage() {
   const { id } = useParams<{ id: string }>();
   const search = useSearchParams();
+  const user = useUser();
   const [data, setData] = useState<Loaded | null>(null);
   const [loadError, setLoadError] = useState<ApiError | null>(null);
   const [actionError, setActionError] = useState<{ title: string; error: ApiError } | null>(null);
@@ -85,7 +86,7 @@ function ProposalPage() {
         <ErrorBox error={loadError} title="Couldn't load this proposal" />
       </AppShell>
     );
-  if (!data)
+  if (!data || !user)
     return (
       <AppShell>
         <p className="text-sm text-stone-500">Loading…</p>
@@ -93,7 +94,7 @@ function ProposalPage() {
     );
 
   const p = data.proposal;
-  const locked = !["draft", "changes_requested", "pending_approval", "approved"].includes(p.status);
+  const locked = user.role !== "salesperson" || !["draft", "changes_requested", "pending_approval", "approved"].includes(p.status);
   const drillBody = drill ? { drill } : {};
 
   /** Runs one action. Always reloads so the activity log and last_error reflect what happened. */
@@ -181,7 +182,7 @@ function ProposalPage() {
             />
           )}
 
-          <NextStep p={p} issues={issues} busy={busy} act={act} appStatus={appStatus} />
+          <NextStep p={p} role={user.role} issues={issues} busy={busy} act={act} appStatus={appStatus} />
 
           {(p.open_questions.length > 0 || p.material_notes.length > 0 || p.supporting_material) && (
             <Card title="AI notes">
@@ -248,8 +249,25 @@ function ProposalPage() {
 
 type Act = (key: string, title: string, url: string, method: string, body?: Record<string, unknown>) => Promise<boolean>;
 
-function NextStep({ p, issues, busy, act, appStatus }: { p: Proposal; issues: ReturnType<typeof blockingIssues>; busy: string | null; act: Act; appStatus: AppStatus | null }) {
+function NextStep({ p, role, issues, busy, act, appStatus }: { p: Proposal; role: Role; issues: ReturnType<typeof blockingIssues>; busy: string | null; act: Act; appStatus: AppStatus | null }) {
   const base = `/api/proposals/${p.id}`;
+
+  if (role === "manager" && ["generating", "generation_failed", "draft", "changes_requested"].includes(p.status)) {
+    return (
+      <Card title="Waiting on the salesperson">
+        <p className="text-sm text-stone-600">
+          {p.status === "changes_requested" ? `You asked for changes: "${p.review_note}"` : "This proposal hasn't been submitted for your approval yet."}
+        </p>
+      </Card>
+    );
+  }
+  if (role === "salesperson" && p.status === "pending_approval") {
+    return (
+      <Card title="Waiting for the manager">
+        <p className="text-sm text-stone-600">Submitted for approval. You can send it once a manager approves it. Editing a section withdraws the submission.</p>
+      </Card>
+    );
+  }
 
   if (p.status === "generation_failed" || p.status === "generating") {
     return (
@@ -300,7 +318,7 @@ function NextStep({ p, issues, busy, act, appStatus }: { p: Proposal; issues: Re
     );
   }
 
-  if (p.status === "pending_approval") return <ApproverPanel p={p} busy={busy} act={act} approvalsConfigured={appStatus?.approvals !== "not_configured"} />;
+  if (p.status === "pending_approval") return <ApproverPanel p={p} busy={busy} act={act} />;
 
   if (p.status === "approved" || p.status === "sending") {
     const url = typeof window !== "undefined" ? `${window.location.origin}/p/${p.public_token}` : "";
@@ -386,37 +404,22 @@ function Recipient({ p, busy, act }: { p: Proposal; busy: string | null; act: Ac
   );
 }
 
-function ApproverPanel({ p, busy, act, approvalsConfigured }: { p: Proposal; busy: string | null; act: Act; approvalsConfigured: boolean }) {
-  const [name, setName] = useState("");
-  const [code, setCode] = useState("");
+function ApproverPanel({ p, busy, act }: { p: Proposal; busy: string | null; act: Act }) {
   const [note, setNote] = useState("");
   const base = `/api/proposals/${p.id}/decision`;
   return (
-    <Card title="Next step: internal approval">
+    <Card title="Your decision">
       <p className="mb-3 text-sm text-stone-600">
-        Submitted by {p.submitted_by}. A second person reviews the full proposal on the left, then approves it or asks for changes. Nothing can reach the client until it&apos;s approved.
+        Submitted by {p.submitted_by}. Review the full proposal on the left, then approve it or ask for changes. Nothing can reach the client until you approve it.
       </p>
-      {!approvalsConfigured && <p className="mb-2 text-sm font-medium text-red-700">Approver code isn&apos;t configured on this server.</p>}
-      <div className="space-y-3">
-        <Field label="Approver name" required>
-          <input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
-        </Field>
-        <Field label="Approver code" required>
-          <input value={code} onChange={(e) => setCode(e.target.value)} type="password" className={inputCls} />
-        </Field>
-        <Field label="Note" hint="Required when requesting changes.">
-          <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} className={inputCls} />
-        </Field>
-      </div>
+      <Field label="Note" hint="Required when requesting changes.">
+        <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} className={inputCls} />
+      </Field>
       <div className="mt-3 flex gap-2">
-        <Button busy={busy === "approve"} onClick={() => act("approve", "Approval failed", base, "POST", { decision: "approve", approver_name: name, approver_code: code, note })}>
+        <Button busy={busy === "approve"} onClick={() => act("approve", "Approval failed", base, "POST", { decision: "approve", note })}>
           Approve
         </Button>
-        <Button
-          variant="secondary"
-          busy={busy === "changes"}
-          onClick={() => act("changes", "Couldn't request changes", base, "POST", { decision: "request_changes", approver_name: name, approver_code: code, note })}
-        >
+        <Button variant="secondary" busy={busy === "changes"} onClick={() => act("changes", "Couldn't request changes", base, "POST", { decision: "request_changes", note })}>
           Request changes
         </Button>
       </div>

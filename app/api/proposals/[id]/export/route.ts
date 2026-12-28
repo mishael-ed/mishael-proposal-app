@@ -1,6 +1,7 @@
 import { standaloneHtml } from "@/lib/document";
+import { requireUser } from "@/lib/server/auth";
 import { errorResponse } from "@/lib/server/errors";
-import { getStore } from "@/lib/server/store";
+import { getProposalFor } from "@/lib/server/proposals";
 import { proposalMarkdown, proposalTitle } from "@/lib/sections";
 
 /**
@@ -10,8 +11,7 @@ import { proposalMarkdown, proposalTitle } from "@/lib/sections";
 export async function GET(req: Request, ctx: RouteContext<"/api/proposals/[id]/export">) {
   try {
     const { id } = await ctx.params;
-    const p = await getStore().getProposal(id);
-    if (!p) return new Response("Not found", { status: 404 });
+    const p = await getProposalFor(id, await requireUser(req));
     const format = new URL(req.url).searchParams.get("format") === "html" ? "html" : "md";
     const final = p.final_document;
     const draft = !final;

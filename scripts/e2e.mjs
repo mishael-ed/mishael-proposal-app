@@ -1,13 +1,47 @@
-// End-to-end check of the seven brief scenarios against a running server.
-// Usage: BASE_URL=http://localhost:3000 APP_PASSCODE=... APPROVER_CODE=... node scripts/e2e.mjs
-// Server must run with FAILURE_DRILLS=on and RATE_LIMIT_SCALE=20. With AI_FAKE=1 no AI spend happens.
-// Every case prints PASS/FAIL; failure cases print the run id that proves the failure was logged.
+// End-to-end check of the seven brief scenarios plus role access. Run after `npm run build`:
+//   npm run test:e2e
+// It starts its own server with throwaway accounts, canned AI, no email and local file storage,
+// so it never touches the real database or spends anything. Failure cases print the run id.
+import { spawn } from "node:child_process";
+import { makeUser } from "./make-user.mjs";
 
-const BASE = process.env.BASE_URL ?? "http://localhost:3000";
-const PASS = process.env.APP_PASSCODE ?? "";
-const APPROVER = process.env.APPROVER_CODE ?? "";
+const PORT = 3456;
+const BASE = `http://localhost:${PORT}`;
+const pw = "e2e-password";
+const SALES = "sales@example.com";
+const OTHER = "other.sales@example.com";
+const MANAGER = "manager@example.com";
+
+const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], {
+  stdio: "ignore",
+  env: {
+    ...process.env,
+    APP_USERS: JSON.stringify([
+      makeUser(SALES, "Sam Sales", "salesperson", pw),
+      makeUser(OTHER, "Olu Other", "salesperson", pw),
+      makeUser(MANAGER, "Mary Manager", "manager", pw),
+    ]),
+    SESSION_SECRET: "e2e-secret",
+    AI_FAKE: "1",
+    FAILURE_DRILLS: "on",
+    RATE_LIMIT_SCALE: "20",
+    // Empty values override .env.local, so real services are never used.
+    SUPABASE_URL: "",
+    SUPABASE_SERVICE_ROLE_KEY: "",
+    RESEND_API_KEY: "",
+    ANTHROPIC_API_KEY: "",
+    PUBLIC_BASE_URL: "",
+  },
+});
+process.on("exit", () => server.kill());
+for (let i = 0; i < 60; i++) {
+  try { await fetch(`${BASE}/login`); break; } catch { await new Promise((r) => setTimeout(r, 500)); }
+}
+
 const tag = `e2e-${Date.now()}`; // makes each test run's intake unique
 let cookie = "";
+const jars = {};
+const as = (who) => (cookie = jars[who] ?? "");
 const results = [];
 
 async function call(method, path, body) {
@@ -47,11 +81,18 @@ const intake = (over = {}) => ({
 const ver = (p) => ({ expected_version: p.version });
 
 // ---- access control
-check("unauthenticated API call is refused", (await call("GET", "/api/proposals")).status === 401 || !PASS);
-if (PASS) {
-  check("wrong passcode refused", (await call("POST", "/api/login", { passcode: "nope" })).status === 401);
-  check("right passcode accepted", (await call("POST", "/api/login", { passcode: PASS })).status === 200);
+check("unauthenticated API call is refused", (await call("GET", "/api/proposals")).status === 401);
+check("wrong password refused", (await call("POST", "/api/login", { email: SALES, password: "nope" })).status === 401);
+check("unknown email refused with the same message", (await call("POST", "/api/login", { email: "who@example.com", password: pw })).json.error.code === "bad_login");
+for (const who of [SALES, OTHER, MANAGER]) {
+  cookie = "";
+  const res = await call("POST", "/api/login", { email: who, password: pw });
+  jars[who] = cookie;
+  check(`${who} signs in`, res.status === 200);
 }
+as(SALES);
+check("test server is isolated (file storage, no email)", await call("GET", "/api/status").then((x) => x.json.storage === "file" && x.json.email === "export"));
+if (!results.at(-1).ok) process.exit(1);
 
 // ---- 1. normal generation + rerun safety
 let r = await call("POST", "/api/proposals", { intake: intake() });
@@ -104,23 +145,42 @@ check("5. client link is 404 before approval", (await call("GET", `/p/${token}`)
 r = await call("POST", `/api/proposals/${p.id}/submit`, ver(p));
 p = r.json.proposal;
 check("5. submitted for approval", p.status === "pending_approval");
-r = await call("POST", `/api/proposals/${p.id}/decision`, { decision: "approve", approver_name: "Mishael Edegwa", approver_code: APPROVER, ...ver(p) });
-check("5. salesperson can't approve their own proposal", r.status === 403 && r.json.error.code === "self_approval", `run ${r.json?.error?.run_id}`);
-r = await call("POST", `/api/proposals/${p.id}/decision`, { decision: "approve", approver_name: "Quadri", approver_code: "wrong", ...ver(p) });
-check("5. wrong approver code refused", r.status === 403 && r.json.error.code === "bad_approver_code");
-r = await call("POST", `/api/proposals/${p.id}/decision`, { decision: "approve", approver_name: "Quadri", approver_code: APPROVER, drill: "approval", ...ver(p) });
+const decision = (over = {}) => ({ decision: "approve", ...ver(p), ...over });
+r = await call("POST", `/api/proposals/${p.id}/decision`, decision());
+check("5. salesperson can't approve", r.status === 403 && r.json.error.code === "not_manager");
+as(OTHER);
+check("roles: another salesperson can't open it", (await call("GET", `/api/proposals/${p.id}`)).status === 404);
+check("roles: another salesperson doesn't see it in the log", (await call("GET", "/api/proposals")).json.proposals.every((x) => x.id !== p.id));
+check("roles: another salesperson can't send or export it", (await call("POST", `/api/proposals/${p.id}/send`, ver(p))).status === 404 && (await call("GET", `/api/proposals/${p.id}/export`)).status === 404);
+as(MANAGER);
+check("roles: manager sees it waiting", (await call("GET", "/api/proposals")).json.proposals.some((x) => x.id === p.id && x.status === "pending_approval"));
+check("roles: manager can't create a proposal", (await call("POST", "/api/proposals", { intake: intake() })).status === 403);
+check("roles: manager can't edit the content", (await call("PATCH", `/api/proposals/${p.id}/sections/introduction`, { content: "Manager rewrite", ...ver(p) })).status === 403);
+r = await call("POST", `/api/proposals/${p.id}/decision`, decision({ drill: "approval" }));
 check("7. approval failure is surfaced with step and run id", r.status === 500 && r.json.error.step === "approval" && r.json.error.run_id, `run ${r.json?.error?.run_id}`);
 p = (await call("GET", `/api/proposals/${p.id}`)).json.proposal;
-r = await call("POST", `/api/proposals/${p.id}/decision`, { decision: "approve", approver_name: "Quadri", approver_code: APPROVER, note: "Looks good", ...ver(p) });
+r = await call("POST", `/api/proposals/${p.id}/decision`, decision({ decision: "request_changes" }));
+check("5. requesting changes needs a note", r.status === 422);
+r = await call("POST", `/api/proposals/${p.id}/decision`, decision({ decision: "request_changes", note: "Tighten the intro" }));
 p = r.json.proposal;
-check("5. second person approves", r.status === 200 && p.status === "approved" && p.approval.approved_by === "Quadri");
+check("5. manager requests changes", r.status === 200 && p.status === "changes_requested" && p.review_note === "Tighten the intro");
+as(SALES);
+p = (await call("POST", `/api/proposals/${p.id}/submit`, ver(p))).json.proposal;
+as(MANAGER);
+r = await call("POST", `/api/proposals/${p.id}/decision`, decision({ note: "Looks good" }));
+p = r.json.proposal;
+check("5. manager approves; name comes from the account", r.status === 200 && p.status === "approved" && p.approval.approved_by === "Mary Manager");
+as(SALES);
+check("the salesperson name comes from the account, not the form", p.intake.salesperson_name === "Sam Sales");
 r = await call("PATCH", `/api/proposals/${p.id}/sections/deliverables`, { content: p.sections[3].content + "\n- A sneaky late addition", ...ver(p) });
 p = r.json.proposal;
 check("5. editing after approval cancels the approval", p.status === "draft" && p.approval === null);
 r = await call("POST", `/api/proposals/${p.id}/send`, ver(p));
 check("5. ...so it can't be sent", r.status === 403);
 p = (await call("POST", `/api/proposals/${p.id}/submit`, ver(p))).json.proposal;
-p = (await call("POST", `/api/proposals/${p.id}/decision`, { decision: "approve", approver_name: "Quadri", approver_code: APPROVER, ...ver(p) })).json.proposal;
+as(MANAGER);
+p = (await call("POST", `/api/proposals/${p.id}/decision`, decision())).json.proposal;
+as(SALES);
 
 // ---- 7. failure handling during delivery
 for (const step of ["document", "email"]) {
@@ -142,10 +202,12 @@ p = (await call("GET", `/api/proposals/${p.id}`)).json.proposal;
 check("6. approved proposal delivered and recorded", ["sent", "exported"].includes(p.status) && p.delivery?.to === "amara.okafor@example.com" && p.final_document);
 r = await call("POST", `/api/proposals/${p.id}/send`, ver(p));
 check("6. sending again does nothing (already delivered)", r.status === 200 && r.json.already === true);
-const pub = await call("GET", `/p/${token}`);
+cookie = "";
+const pub = await call("GET", `/p/${token}`); // the client, signed out
+as(SALES);
 check("6. client link shows the approved document", pub.status === 200 && pub.text.includes("Brightpath Logistics") && !pub.text.includes("DRAFT"));
 const list = (await call("GET", "/api/proposals")).json.proposals;
-check("6. proposal appears in the central log", list.some((x) => x.id === p.id && x.approval?.approved_by === "Quadri"));
+check("6. proposal appears in the central log", list.some((x) => x.id === p.id && x.approval?.approved_by === "Mary Manager"));
 const md = await call("GET", `/api/proposals/${p.id}/export?format=md`);
 check("6. export is the final approved document", md.status === 200 && md.text.startsWith("# Proposal for") && !md.text.includes("DRAFT"));
 const draftMd = await call("GET", `/api/proposals/${gappy.id}/export?format=md`);
@@ -161,4 +223,5 @@ check("7. retry after AI failure produces the draft, same record", r.status === 
 
 const failed = results.filter((x) => !x.ok).length;
 console.log(`\n${results.length - failed}/${results.length} passed`);
+server.kill();
 process.exit(failed ? 1 : 0);

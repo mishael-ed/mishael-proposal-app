@@ -18,7 +18,6 @@ export async function GET() {
       model: config.model(),
       storage,
       email: emailMode(),
-      approvals: config.approverCode() ? "configured" : "not_configured",
       failure_drills: config.failureDrills(),
     });
   } catch (e) {
