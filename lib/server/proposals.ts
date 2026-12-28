@@ -1,0 +1,484 @@
+import "server-only";
+import { unsupportedFigures } from "../check-ai";
+import { isValidEmail, validateIntake, FIELD_LABELS } from "../intake";
+import {
+  AI_SECTION_KEYS,
+  blockingIssues,
+  buildDeterministicSections,
+  findGaps,
+  makeSection,
+  proposalMarkdown,
+  type AiSectionKey,
+} from "../sections";
+import type { Intake, Proposal, ProposalStatus, Section, SectionKey } from "../types";
+import { generateSections, regenerateSection } from "./ai";
+import { config } from "./config";
+import { renderClientEmail, emailMode, sendEmail } from "./email";
+import { AppError } from "./errors";
+import { contentHash, fingerprint, newId, newToken, safeEqual } from "./hash";
+import { maybeDrill, Run, type DrillStep } from "./runs";
+import { getStore, type Store } from "./store";
+
+const EDITABLE: ProposalStatus[] = ["draft", "changes_requested", "pending_approval", "approved"];
+const STUCK_AFTER_MS = 3 * 60 * 1000;
+const MAX_SECTION_CHARS = 20_000;
+
+// ---------------------------------------------------------------- helpers
+
+async function load(store: Store, id: string): Promise<Proposal> {
+  const p = await store.getProposal(id);
+  if (!p) throw new AppError("not_found", "That proposal doesn't exist.", 404);
+  return p;
+}
+
+function conflict(): AppError {
+  return new AppError(
+    "version_conflict",
+    "This proposal changed since you opened it (another tab or person updated it). Reload to see the latest version; nothing was overwritten.",
+    409,
+  );
+}
+
+function checkVersion(p: Proposal, expected: unknown) {
+  if (typeof expected === "number" && expected !== p.version) throw conflict();
+}
+
+const isStuck = (p: Proposal) => Date.now() - new Date(p.updated_at).getTime() > STUCK_AFTER_MS;
+
+/** All text the salesperson supplied. AI figures are checked against this. */
+function sourceText(intake: Intake, material: string | null) {
+  return [...Object.values(intake), material ?? ""].filter(Boolean).join("\n");
+}
+
+function figureWarnings(text: string, p: Pick<Proposal, "intake" | "supporting_material">): string[] {
+  return unsupportedFigures(text, sourceText(p.intake, p.supporting_material)).map(
+    (f) => `"${f}" doesn't appear in the intake or supporting material. Check it is correct.`,
+  );
+}
+
+/**
+ * Any change to client-visible content while awaiting or holding approval sends the proposal
+ * back to draft. Approval always refers to the exact text the client will get.
+ */
+function contentChangePatch(p: Proposal): Partial<Proposal> {
+  if (p.status === "pending_approval" || p.status === "approved") {
+    return { status: "draft", approval: null, submitted_hash: null };
+  }
+  return {};
+}
+
+function assertEditable(p: Proposal) {
+  if (!EDITABLE.includes(p.status)) {
+    const why: Partial<Record<ProposalStatus, string>> = {
+      generating: "It is still being generated.",
+      generation_failed: "Generation failed. Retry generation first.",
+      sending: "It is being delivered.",
+      sent: "It has already been sent to the client.",
+      exported: "It has already been finalised for the client.",
+    };
+    throw new AppError("locked", `This proposal can't be edited. ${why[p.status] ?? ""}`.trim(), 409);
+  }
+}
+
+// ---------------------------------------------------------------- generate
+
+export async function createProposal(body: Record<string, unknown>, drill: DrillStep | null) {
+  const v = validateIntake(body.intake, body.supporting_material);
+  if (Object.keys(v.errors).length) {
+    throw new AppError("invalid_intake", "Some details need fixing before a proposal can be generated.", 422, { fields: v.errors });
+  }
+  const store = getStore();
+  const now = new Date().toISOString();
+  const draft: Proposal = {
+    id: newId(),
+    fingerprint: fingerprint(v.intake, v.supporting_material),
+    status: "generating",
+    version: 1,
+    created_at: now,
+    updated_at: now,
+    intake: v.intake,
+    supporting_material: v.supporting_material,
+    sections: [],
+    open_questions: [],
+    material_notes: [],
+    ai_model: null,
+    submitted_hash: null,
+    submitted_by: null,
+    review_note: null,
+    approval: null,
+    public_token: newToken(),
+    final_document: null,
+    delivery: null,
+    last_error: null,
+  };
+
+  const { created, proposal } = await store.insertProposal(draft);
+  if (!created) {
+    // Same intake + material already exists: reuse it instead of paying for a second draft.
+    return { proposal, existing: true, missing: v.missing };
+  }
+  const result = await runGeneration(store, proposal, drill);
+  return { proposal: result, existing: false, missing: v.missing };
+}
+
+export async function retryGeneration(id: string, expectedVersion: unknown, drill: DrillStep | null) {
+  const store = getStore();
+  const p = await load(store, id);
+  checkVersion(p, expectedVersion);
+  const allowed = p.status === "generation_failed" || (p.status === "generating" && isStuck(p));
+  if (!allowed) throw new AppError("not_retryable", "Generation can only be retried after it has failed.", 409);
+  const locked = await store.updateProposal(p.id, p.version, { status: "generating", last_error: null });
+  if (!locked) throw conflict();
+  return runGeneration(store, locked, drill);
+}
+
+async function runGeneration(store: Store, p: Proposal, drill: DrillStep | null): Promise<Proposal> {
+  let run: Run;
+  try {
+    run = await Run.start(store, p.id, "generate", drill);
+  } catch (e) {
+    await markGenerationFailed(store, p.id);
+    throw e;
+  }
+  try {
+    run.at("ai");
+    maybeDrill(drill, "ai");
+    const out = await generateSections(store, { proposalId: p.id, runId: run.id }, p.intake, p.supporting_material);
+
+    run.at("validate");
+    const now = new Date().toISOString();
+    const fixed = buildDeterministicSections(p.intake);
+    const sections: Section[] = [
+      ...AI_SECTION_KEYS.map((k) => makeSection(k, out[k].trim(), figureWarnings(out[k], p), now)),
+      makeSection("timeline", fixed.timeline, [], now),
+      makeSection("pricing", fixed.pricing, [], now),
+      makeSection("next_steps", fixed.next_steps, [], now),
+    ];
+
+    run.at("save");
+    const fresh = await load(store, p.id);
+    const saved = await store.updateProposal(fresh.id, fresh.version, {
+      status: "draft",
+      sections,
+      open_questions: out.open_questions.map((q) => q.trim()).filter(Boolean).slice(0, 20),
+      material_notes: out.material_used.map((q) => q.trim()).filter(Boolean).slice(0, 20),
+      ai_model: config.aiFake() ? "test-mode" : config.model(),
+      approval: null,
+      submitted_hash: null,
+      last_error: null,
+    });
+    if (!saved) throw conflict();
+
+    const gaps = sections.flatMap((s) => findGaps(s.content));
+    const warnings = sections.reduce((n, s) => n + s.warnings.length, 0);
+    await run.succeed(`Draft generated: ${gaps.length} gap(s) marked, ${warnings} figure(s) flagged`, { gaps, warnings });
+    return saved;
+  } catch (e) {
+    await markGenerationFailed(store, p.id);
+    const err = await run.fail(e, p);
+    err.opts.proposal_id = p.id;
+    throw err;
+  }
+}
+
+async function markGenerationFailed(store: Store, id: string) {
+  try {
+    const fresh = await store.getProposal(id);
+    if (fresh && fresh.status === "generating") await store.updateProposal(id, fresh.version, { status: "generation_failed" });
+  } catch (e) {
+    console.error("[generate] could not mark failed:", e);
+  }
+}
+
+// ---------------------------------------------------------------- edit / regenerate
+
+export async function editSection(id: string, key: SectionKey, body: Record<string, unknown>) {
+  const store = getStore();
+  const p = await load(store, id);
+  checkVersion(p, body.expected_version);
+  assertEditable(p);
+  const content = typeof body.content === "string" ? body.content.replace(/\r\n/g, "\n").trim() : "";
+  if (!content) throw new AppError("invalid_content", "A section can't be empty.", 422);
+  if (content.length > MAX_SECTION_CHARS) throw new AppError("invalid_content", `A section can be at most ${MAX_SECTION_CHARS.toLocaleString()} characters.`, 422);
+
+  const sections = p.sections.map((s) =>
+    s.key !== key
+      ? s
+      : {
+          ...s,
+          content,
+          previous_content: s.content,
+          edited_by_human: true,
+          warnings: s.source === "ai" ? figureWarnings(content, p) : [],
+          warnings_acknowledged: false,
+          updated_at: new Date().toISOString(),
+        },
+  );
+  if (!p.sections.some((s) => s.key === key)) throw new AppError("not_found", "That section doesn't exist.", 404);
+
+  const run = await Run.start(store, p.id, "edit_section");
+  const saved = await store.updateProposal(p.id, p.version, { sections, ...contentChangePatch(p) });
+  if (!saved) throw await run.fail(conflict());
+  await run.succeed(`${key} edited by hand${p.status === "approved" || p.status === "pending_approval" ? "; approval withdrawn" : ""}`);
+  return saved;
+}
+
+export async function regenerate(id: string, key: SectionKey, body: Record<string, unknown>, drill: DrillStep | null) {
+  if (!(AI_SECTION_KEYS as string[]).includes(key)) {
+    throw new AppError("not_ai_section", "Only AI-written sections can be regenerated. Timeline, pricing and next steps come from the intake. Edit them by hand.", 422);
+  }
+  const instruction = typeof body.instruction === "string" && body.instruction.trim() ? body.instruction.trim() : null;
+  if (instruction && instruction.length > 500) throw new AppError("invalid_instruction", "Keep the instruction under 500 characters.", 422);
+
+  const store = getStore();
+  const p = await load(store, id);
+  checkVersion(p, body.expected_version);
+  assertEditable(p);
+
+  const run = await Run.start(store, p.id, "regenerate_section", drill);
+  try {
+    run.at("ai");
+    maybeDrill(drill, "ai");
+    const out = await regenerateSection(store, { proposalId: p.id, runId: run.id }, p, key as AiSectionKey, instruction);
+
+    run.at("save");
+    // Only this section changes. Saving is compare-and-set against the version we read, so if
+    // someone edited another section during the AI call we refuse rather than overwrite it.
+    const sections = p.sections.map((s) =>
+      s.key !== key
+        ? s
+        : {
+            ...s,
+            content: out.content.trim(),
+            previous_content: s.content,
+            edited_by_human: false,
+            warnings: figureWarnings(out.content, p),
+            warnings_acknowledged: false,
+            updated_at: new Date().toISOString(),
+          },
+    );
+    const questions = [...new Set([...p.open_questions, ...out.open_questions.map((q) => q.trim()).filter(Boolean)])].slice(0, 30);
+    const saved = await store.updateProposal(p.id, p.version, { sections, open_questions: questions, ...contentChangePatch(p) });
+    if (!saved) throw conflict();
+    await run.succeed(`${key} regenerated${instruction ? ` with instruction: "${instruction}"` : ""}`);
+    return saved;
+  } catch (e) {
+    throw await run.fail(e, p);
+  }
+}
+
+export async function acknowledgeWarnings(id: string, key: SectionKey, body: Record<string, unknown>) {
+  const store = getStore();
+  const p = await load(store, id);
+  checkVersion(p, body.expected_version);
+  assertEditable(p);
+  const sections = p.sections.map((s) => (s.key === key ? { ...s, warnings_acknowledged: true } : s));
+  const run = await Run.start(store, p.id, "acknowledge_figures");
+  const saved = await store.updateProposal(p.id, p.version, { sections });
+  if (!saved) throw await run.fail(conflict());
+  await run.succeed(`Flagged figures in ${key} checked by salesperson`);
+  return saved;
+}
+
+export async function updateRecipient(id: string, body: Record<string, unknown>) {
+  const store = getStore();
+  const p = await load(store, id);
+  checkVersion(p, body.expected_version);
+  assertEditable(p);
+  const name = typeof body.client_name === "string" ? body.client_name.trim() : "";
+  const email = typeof body.client_email === "string" ? body.client_email.trim().toLowerCase() : "";
+  const fields: Record<string, string> = {};
+  if (!name) fields.client_name = `${FIELD_LABELS.client_name} is required.`;
+  if (!isValidEmail(email)) fields.client_email = "Enter a valid email address.";
+  if (Object.keys(fields).length) throw new AppError("invalid_recipient", "Check the client details.", 422, { fields });
+
+  const intake = { ...p.intake, client_name: name, client_email: email };
+  const run = await Run.start(store, p.id, "update_recipient");
+  const saved = await store.updateProposal(p.id, p.version, { intake, ...contentChangePatch(p) });
+  if (!saved) throw await run.fail(conflict());
+  await run.succeed("Client name/email updated");
+  return saved;
+}
+
+// ---------------------------------------------------------------- approval
+
+export async function submitForApproval(id: string, body: Record<string, unknown>) {
+  const store = getStore();
+  const p = await load(store, id);
+  checkVersion(p, body.expected_version);
+  if (p.status !== "draft" && p.status !== "changes_requested") {
+    throw new AppError("bad_state", "Only a draft can be submitted for approval.", 409);
+  }
+  const issues = blockingIssues(p);
+  if (issues.length) {
+    throw new AppError("not_ready", `Resolve ${issues.length} issue(s) before submitting: ${issues.map((i) => i.message).join(" ")}`, 422);
+  }
+  const run = await Run.start(store, p.id, "submit_for_approval");
+  const saved = await store.updateProposal(p.id, p.version, {
+    status: "pending_approval",
+    submitted_hash: contentHash(p),
+    submitted_by: p.intake.salesperson_name,
+    review_note: null,
+    last_error: null,
+  });
+  if (!saved) throw await run.fail(conflict());
+  await run.succeed(`Submitted for approval by ${p.intake.salesperson_name}`, { content_hash: saved.submitted_hash });
+  return saved;
+}
+
+export async function decide(id: string, body: Record<string, unknown>, drill: DrillStep | null) {
+  const store = getStore();
+  const p = await load(store, id);
+  checkVersion(p, body.expected_version);
+  const decision = body.decision === "approve" ? "approve" : body.decision === "request_changes" ? "request_changes" : null;
+  if (!decision) throw new AppError("invalid_decision", "Choose approve or request changes.", 422);
+
+  const run = await Run.start(store, p.id, decision === "approve" ? "approve" : "request_changes", drill);
+  try {
+    run.at("approval");
+    maybeDrill(drill, "approval");
+    const required = config.approverCode();
+    if (!required) {
+      throw new AppError("approval_not_configured", "Approvals aren't configured on this server (APPROVER_CODE is not set), so nothing can be approved.", 503);
+    }
+    const approver = typeof body.approver_name === "string" ? body.approver_name.trim() : "";
+    const code = typeof body.approver_code === "string" ? body.approver_code : "";
+    const note = typeof body.note === "string" && body.note.trim() ? body.note.trim().slice(0, 2000) : null;
+    if (!approver) throw new AppError("invalid_approver", "Enter the approver's name.", 422, { fields: { approver_name: "Required" } });
+    if (!safeEqual(code, required)) throw new AppError("bad_approver_code", "The approver code is wrong.", 403, { fields: { approver_code: "Incorrect" } });
+    if (p.status !== "pending_approval") throw new AppError("bad_state", "This proposal isn't waiting for approval.", 409);
+
+    const sameAsAuthor = [p.intake.salesperson_name, p.submitted_by].some((n) => n && n.trim().toLowerCase() === approver.toLowerCase());
+    if (sameAsAuthor) throw new AppError("self_approval", "The person who wrote the proposal can't approve it. A second person must review it.", 403);
+
+    // The text must be exactly what was submitted. Nothing can slip in between submit and approve.
+    const hash = contentHash(p);
+    if (hash !== p.submitted_hash) throw new AppError("content_changed", "The proposal changed after it was submitted. It needs resubmitting.", 409);
+
+    if (decision === "request_changes") {
+      if (!note) throw new AppError("note_required", "Say what needs changing.", 422, { fields: { note: "Required" } });
+      const saved = await store.updateProposal(p.id, p.version, { status: "changes_requested", review_note: note, submitted_hash: null });
+      if (!saved) throw conflict();
+      await run.succeed(`Changes requested by ${approver}: ${note}`);
+      return saved;
+    }
+
+    const saved = await store.updateProposal(p.id, p.version, {
+      status: "approved",
+      approval: { approved_by: approver, approved_at: new Date().toISOString(), approved_hash: hash, note },
+      review_note: note,
+      last_error: null,
+    });
+    if (!saved) throw conflict();
+    await run.succeed(`Approved by ${approver}`, { approved_hash: hash });
+    return saved;
+  } catch (e) {
+    throw await run.fail(e, e instanceof AppError && e.status < 500 ? null : p);
+  }
+}
+
+// ---------------------------------------------------------------- delivery
+
+export async function send(id: string, body: Record<string, unknown>, origin: string, drill: DrillStep | null) {
+  const store = getStore();
+  const p = await load(store, id);
+  checkVersion(p, body.expected_version);
+
+  if (p.status === "sent" || p.status === "exported") return { proposal: p, already: true };
+  const resuming = p.status === "sending";
+  if (resuming && !isStuck(p)) throw new AppError("busy", "This proposal is being delivered right now. Wait a moment and reload.", 409);
+  if (!resuming && p.status !== "approved") {
+    throw new AppError("not_approved", "This proposal hasn't been approved, so it can't be sent to the client.", 403, { step: "approval" });
+  }
+  if (!p.approval || contentHash(p) !== p.approval.approved_hash) {
+    throw new AppError("approval_mismatch", "The content no longer matches what was approved. It needs approving again.", 409, { step: "approval" });
+  }
+  if (!isValidEmail(p.intake.client_email)) throw new AppError("no_recipient", "The client email is missing or invalid.", 422);
+
+  const run = await Run.start(store, p.id, "send", drill);
+  let current = p;
+  let delivered = false;
+  let lockedByUs = false;
+  try {
+    run.at("lock");
+    if (resuming) {
+      // Take over a stuck run by bumping the version, so a parallel resume can't also proceed.
+      const taken = await store.updateProposal(p.id, p.version, { last_error: null });
+      if (!taken) throw conflict();
+      current = taken;
+    } else {
+      const locked = await store.updateProposal(p.id, p.version, { status: "sending", last_error: null });
+      if (!locked) throw conflict();
+      current = locked;
+    }
+    lockedByUs = true;
+
+    run.at("document");
+    maybeDrill(drill, "document");
+    const markdown = proposalMarkdown(current);
+    const problems = [
+      ...findGaps(markdown).map((g) => `unfilled gap: ${g}`),
+      ...(markdown.includes("{{") ? ["template placeholder left in text"] : []),
+      ...current.sections.filter((s) => !s.content.trim()).map((s) => `empty section: ${s.key}`),
+    ];
+    if (problems.length) {
+      throw new AppError("document_invalid", "The final document failed its checks, so it wasn't created.", 422, { detail: problems.join("; ") });
+    }
+    const hash = contentHash(current);
+    const withDoc = await store.updateProposal(current.id, current.version, {
+      final_document: { markdown, content_hash: hash, created_at: new Date().toISOString() },
+    });
+    if (!withDoc) throw conflict();
+    current = withDoc;
+    const url = `${origin}/p/${current.public_token}`;
+    const { subject, body: emailBody } = renderClientEmail(current.intake, url);
+
+    run.at("email");
+    maybeDrill(drill, "email");
+    const mode = emailMode();
+    let messageId: string | null = null;
+    if (mode === "email") {
+      messageId = (await sendEmail({ to: current.intake.client_email!, subject, body: emailBody, idempotencyKey: `proposal-${current.id}-${hash.slice(0, 32)}` })).id;
+      delivered = true;
+    }
+
+    run.at("record");
+    maybeDrill(drill, "record");
+    const done = await store.updateProposal(current.id, current.version, {
+      status: mode === "email" ? "sent" : "exported",
+      delivery: { mode, to: current.intake.client_email!, subject, body: emailBody, public_url: url, message_id: messageId, delivered_at: new Date().toISOString() },
+      last_error: null,
+    });
+    if (!done) throw conflict();
+    const logProblem = await run.succeed(
+      mode === "email" ? `Emailed to ${current.intake.client_email} (message ${messageId})` : `Final document published; email prepared for manual sending`,
+      { mode, message_id: messageId, url },
+    );
+    return { proposal: done, already: false, log_warning: logProblem };
+  } catch (e) {
+    // Before the email went out: undo the lock so it can be retried cleanly.
+    // After: stay in "sending" so a retry reuses the same idempotency key and can't double-send.
+    if (!delivered && lockedByUs) {
+      try {
+        const fresh = await store.getProposal(p.id);
+        if (fresh && fresh.status === "sending") await store.updateProposal(fresh.id, fresh.version, { status: "approved" });
+      } catch (err) {
+        console.error("[send] could not release lock:", err);
+      }
+    } else if (e instanceof AppError) {
+      e.message = `The email WAS sent, but recording it failed. Don't send it again by other means. Use Retry, which won't email the client twice. (${e.message})`;
+    }
+    throw await run.fail(e, p);
+  }
+}
+
+export async function getProposalWithEvents(id: string) {
+  const store = getStore();
+  const p = await load(store, id);
+  const events = await store.listEvents(id);
+  return { proposal: p, events, store: store.kind };
+}
+
+export async function listProposals() {
+  return getStore().listProposals();
+}

@@ -1,0 +1,425 @@
+"use client";
+import Link from "next/link";
+import { useParams, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { ActivityLog } from "@/components/ActivityLog";
+import { AppShell } from "@/components/AppShell";
+import { SectionCard } from "@/components/SectionCard";
+import { Button, Card, ErrorBox, Field, inputCls } from "@/components/ui";
+import { api, fmtTime, STATUS_LABEL, type ApiError } from "@/lib/client";
+import { renderClientEmail } from "@/lib/email-template";
+import { blockingIssues, formatCallDate, proposalTitle } from "@/lib/sections";
+import type { Proposal, ProposalEvent, SectionKey } from "@/lib/types";
+
+interface Loaded {
+  proposal: Proposal;
+  events: ProposalEvent[];
+}
+interface AppStatus {
+  email: "email" | "export";
+  failure_drills: boolean;
+  approvals: string;
+}
+
+const DRILLS = [
+  ["", "None"],
+  ["ai", "AI call fails"],
+  ["document", "Document creation fails"],
+  ["email", "Email delivery fails"],
+  ["record", "Recording delivery fails (after email)"],
+  ["approval", "Approval step fails"],
+  ["logging", "Activity log unavailable"],
+] as const;
+
+export default function Page() {
+  return (
+    <Suspense>
+      <ProposalPage />
+    </Suspense>
+  );
+}
+
+function ProposalPage() {
+  const { id } = useParams<{ id: string }>();
+  const search = useSearchParams();
+  const [data, setData] = useState<Loaded | null>(null);
+  const [loadError, setLoadError] = useState<ApiError | null>(null);
+  const [actionError, setActionError] = useState<{ title: string; error: ApiError } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [appStatus, setAppStatus] = useState<AppStatus | null>(null);
+  const [drill, setDrill] = useState("");
+  const [notice, setNotice] = useState<string | null>(search.get("existing") ? "This exact intake was already generated, so the existing draft was opened. No second AI call was made." : null);
+
+  const load = useCallback(async () => {
+    const r = await api<Loaded>(`/api/proposals/${id}`);
+    if (r.ok) {
+      setData(r.data);
+      setLoadError(null);
+    } else setLoadError(r.error);
+  }, [id]);
+
+  useEffect(() => {
+    let alive = true;
+    api<Loaded>(`/api/proposals/${id}`).then((r) => {
+      if (!alive) return;
+      if (r.ok) setData(r.data);
+      else setLoadError(r.error);
+    });
+    api<AppStatus>("/api/status").then((r) => alive && r.ok && setAppStatus(r.data));
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+
+  // While something is running server-side, keep the page current.
+  const status = data?.proposal.status;
+  useEffect(() => {
+    if (status !== "generating" && status !== "sending") return;
+    const t = setInterval(load, 3000);
+    return () => clearInterval(t);
+  }, [status, load]);
+
+  if (loadError)
+    return (
+      <AppShell>
+        <ErrorBox error={loadError} title="Couldn't load this proposal" />
+      </AppShell>
+    );
+  if (!data)
+    return (
+      <AppShell>
+        <p className="text-sm text-stone-500">Loading…</p>
+      </AppShell>
+    );
+
+  const p = data.proposal;
+  const locked = !["draft", "changes_requested", "pending_approval", "approved"].includes(p.status);
+  const drillBody = drill ? { drill } : {};
+
+  /** Runs one action. Always reloads so the activity log and last_error reflect what happened. */
+  const act = async (key: string, title: string, url: string, method: string, body: Record<string, unknown> = {}) => {
+    setBusy(key);
+    setActionError(null);
+    setNotice(null);
+    const r = await api<{ proposal: Proposal; log_warning?: string | null; already?: boolean }>(url, {
+      method,
+      body: { expected_version: p.version, ...drillBody, ...body },
+    });
+    setBusy(null);
+    await load();
+    if (!r.ok) {
+      setActionError({ title, error: r.error });
+      return false;
+    }
+    if (r.data.log_warning) setNotice(`Done, but the activity log couldn't record it: ${r.data.log_warning}`);
+    if (r.data.already) setNotice("This proposal was already delivered, so nothing was sent again.");
+    return true;
+  };
+
+  const sectionUrl = (k: SectionKey) => `/api/proposals/${p.id}/sections/${k}`;
+  const issues = p.sections.length ? blockingIssues(p) : [];
+
+  return (
+    <AppShell>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <Link href="/" className="text-xs text-stone-500 hover:underline">
+            ← Proposal log
+          </Link>
+          <h1 className="text-2xl font-semibold tracking-tight">{proposalTitle(p.intake)}</h1>
+          <p className="text-sm text-stone-500">
+            For {p.intake.client_name ?? <em>client name missing</em>} · by {p.intake.salesperson_name} · call on{" "}
+            {formatCallDate(p.intake.date_of_call) ?? <em>date missing</em>} · version {p.version}
+          </p>
+        </div>
+        <span className={`rounded-md px-3 py-1 text-sm font-semibold ${STATUS_LABEL[p.status].tone}`} title={STATUS_LABEL[p.status].explain}>
+          {STATUS_LABEL[p.status].label}
+        </span>
+      </div>
+
+      {notice && <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">{notice}</div>}
+      {actionError && (
+        <div className="mb-4">
+          <ErrorBox error={actionError.error} title={actionError.title} onDismiss={() => setActionError(null)} />
+        </div>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+        <div className="space-y-4">
+          {p.status === "generating" && (
+            <Card>
+              <p className="flex items-center gap-2 text-sm">
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-stone-400 border-t-transparent" /> Claude is drafting this proposal…
+              </p>
+            </Card>
+          )}
+          {p.sections.length === 0 && p.status === "generation_failed" && (
+            <Card>
+              <p className="text-sm text-stone-600">No draft yet. Generation failed (see the right-hand panel). Your intake is saved, so retrying doesn&apos;t mean re-typing it.</p>
+            </Card>
+          )}
+          {p.sections.map((s) => (
+            <SectionCard
+              key={`${s.key}-${s.updated_at}`}
+              section={s}
+              locked={locked}
+              busy={busy}
+              onSave={(content) => act(`save:${s.key}`, `Couldn't save ${s.title}`, sectionUrl(s.key), "PATCH", { content })}
+              onRegenerate={(instruction) =>
+                act(`regen:${s.key}`, `Couldn't regenerate ${s.title}`, sectionUrl(s.key), "POST", { action: "regenerate", instruction })
+              }
+              onAcknowledge={() => act(`ack:${s.key}`, "Couldn't record the check", sectionUrl(s.key), "POST", { action: "acknowledge" })}
+            />
+          ))}
+        </div>
+
+        <aside className="space-y-4">
+          {p.last_error && !["sent", "exported"].includes(p.status) && (
+            <ErrorBox
+              title={`Last failure: ${p.last_error.action.replace(/_/g, " ")} (${fmtTime(p.last_error.at)})`}
+              error={{ code: p.last_error.action, message: p.last_error.message, step: p.last_error.step, run_id: p.last_error.run_id }}
+            />
+          )}
+
+          <NextStep p={p} issues={issues} busy={busy} act={act} appStatus={appStatus} />
+
+          {(p.open_questions.length > 0 || p.material_notes.length > 0 || p.supporting_material) && (
+            <Card title="AI notes">
+              {p.open_questions.length > 0 && (
+                <>
+                  <p className="text-xs font-semibold text-stone-700">Questions to clarify with the client</p>
+                  <ul className="mt-1 mb-3 list-disc pl-4 text-sm">
+                    {p.open_questions.map((q) => (
+                      <li key={q}>{q}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {p.supporting_material && (
+                <>
+                  <p className="text-xs font-semibold text-stone-700">How the supporting material was used</p>
+                  {p.material_notes.length ? (
+                    <ul className="mt-1 list-disc pl-4 text-sm">
+                      {p.material_notes.map((q) => (
+                        <li key={q}>{q}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-1 text-sm text-stone-500">The AI reported nothing relevant in it.</p>
+                  )}
+                </>
+              )}
+            </Card>
+          )}
+
+          {p.sections.length > 0 && (
+            <Card title="Download">
+              <div className="flex gap-2">
+                <a className="rounded-md border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-100" href={`/api/proposals/${p.id}/export?format=html`}>
+                  HTML (print to PDF)
+                </a>
+                <a className="rounded-md border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-100" href={`/api/proposals/${p.id}/export?format=md`}>
+                  Markdown
+                </a>
+              </div>
+              {!p.final_document && <p className="mt-2 text-xs text-stone-500">Downloads are stamped DRAFT until the proposal is approved and finalised.</p>}
+            </Card>
+          )}
+
+          {appStatus?.failure_drills && (
+            <Card title="Failure drill (demo)">
+              <select value={drill} onChange={(e) => setDrill(e.target.value)} className={inputCls}>
+                {DRILLS.map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-xs text-stone-500">Applies to your next action, to prove failures are caught and logged.</p>
+            </Card>
+          )}
+
+          <ActivityLog events={data.events} />
+        </aside>
+      </div>
+    </AppShell>
+  );
+}
+
+type Act = (key: string, title: string, url: string, method: string, body?: Record<string, unknown>) => Promise<boolean>;
+
+function NextStep({ p, issues, busy, act, appStatus }: { p: Proposal; issues: ReturnType<typeof blockingIssues>; busy: string | null; act: Act; appStatus: AppStatus | null }) {
+  const base = `/api/proposals/${p.id}`;
+
+  if (p.status === "generation_failed" || p.status === "generating") {
+    return (
+      <Card title="Next step">
+        <p className="mb-3 text-sm">{p.status === "generating" ? "If this takes more than a few minutes, the run probably crashed. You can retry." : "Generation failed. Retry when ready."}</p>
+        <Button busy={busy === "retry"} onClick={() => act("retry", "Generation failed again", `${base}/generate`, "POST")}>
+          Retry generation
+        </Button>
+      </Card>
+    );
+  }
+
+  if (p.status === "draft" || p.status === "changes_requested") {
+    return (
+      <Card title="Next step: review, then submit for approval">
+        {p.status === "changes_requested" && p.review_note && (
+          <div className="mb-3 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
+            <p className="font-semibold">Approver asked for changes</p>
+            <p>{p.review_note}</p>
+          </div>
+        )}
+        <Recipient p={p} busy={busy} act={act} />
+        <div className="mt-4">
+          <p className="mb-1 text-xs font-semibold text-stone-700">Ready to submit?</p>
+          {issues.length === 0 ? (
+            <p className="text-sm text-emerald-700">✓ No gaps, unchecked figures or missing details.</p>
+          ) : (
+            <ul className="space-y-1 text-sm">
+              {issues.map((i, n) => (
+                <li key={n} className="flex gap-2 text-amber-900">
+                  <span>•</span>
+                  {i.section ? (
+                    <a href={`#section-${i.section}`} className="underline decoration-amber-400">
+                      {i.message}
+                    </a>
+                  ) : (
+                    <span>{i.message}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <Button className="mt-4 w-full" disabled={issues.length > 0} busy={busy === "submit"} onClick={() => act("submit", "Couldn't submit for approval", `${base}/submit`, "POST")}>
+          Submit for approval
+        </Button>
+      </Card>
+    );
+  }
+
+  if (p.status === "pending_approval") return <ApproverPanel p={p} busy={busy} act={act} approvalsConfigured={appStatus?.approvals !== "not_configured"} />;
+
+  if (p.status === "approved" || p.status === "sending") {
+    const url = typeof window !== "undefined" ? `${window.location.origin}/p/${p.public_token}` : "";
+    const email = renderClientEmail(p.intake, url);
+    const exportMode = appStatus?.email === "export";
+    return (
+      <Card title="Next step: deliver to client">
+        <p className="mb-2 text-sm">
+          Approved by <strong>{p.approval?.approved_by}</strong> on {p.approval && fmtTime(p.approval.approved_at)}.
+          {p.approval?.note && <span className="block text-stone-600">Note: {p.approval.note}</span>}
+        </p>
+        <p className="text-xs text-stone-500">Any edit now cancels the approval and it must be approved again.</p>
+        <div className="mt-3 rounded-md border border-stone-200 bg-stone-50 p-3 text-xs">
+          <p>
+            <strong>To:</strong> {p.intake.client_email}
+          </p>
+          <p>
+            <strong>Subject:</strong> {email.subject}
+          </p>
+          <pre className="mt-2 font-sans whitespace-pre-wrap text-stone-700">{email.body}</pre>
+        </div>
+        <Button className="mt-3 w-full" busy={busy === "send"} onClick={() => act("send", "Delivery failed", `${base}/send`, "POST")}>
+          {p.status === "sending" ? "Retry delivery (won't double-send)" : exportMode ? "Finalise document & prepare email" : "Send to client"}
+        </Button>
+        {exportMode && <p className="mt-2 text-xs text-stone-500">Email sending is off on this server: you&apos;ll get the email to send from your own mailbox.</p>}
+      </Card>
+    );
+  }
+
+  // sent / exported
+  const d = p.delivery!;
+  return (
+    <Card title={p.status === "sent" ? "Delivered" : "Finalised: send the email"}>
+      <p className="text-sm">
+        {p.status === "sent" ? (
+          <>
+            Emailed to <strong>{d.to}</strong> on {fmtTime(d.delivered_at)}.
+          </>
+        ) : (
+          <>The approved document is live. Send the email below to {d.to} from your mailbox.</>
+        )}
+      </p>
+      <p className="mt-2 text-sm">
+        Client link:{" "}
+        <a className="break-all underline" href={d.public_url} target="_blank" rel="noreferrer">
+          {d.public_url}
+        </a>
+      </p>
+      {p.status === "exported" && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <a
+            className="rounded-md bg-stone-900 px-3 py-1.5 text-sm font-medium text-white"
+            href={`mailto:${d.to}?subject=${encodeURIComponent(d.subject)}&body=${encodeURIComponent(d.body)}`}
+          >
+            Open in email app
+          </a>
+          <Button variant="secondary" onClick={() => navigator.clipboard.writeText(d.body)}>
+            Copy email text
+          </Button>
+        </div>
+      )}
+      {d.message_id && <p className="mt-2 font-mono text-xs text-stone-500">message id {d.message_id}</p>}
+      <p className="mt-2 text-xs text-stone-500">Approved by {p.approval?.approved_by}. This proposal is now locked.</p>
+    </Card>
+  );
+}
+
+function Recipient({ p, busy, act }: { p: Proposal; busy: string | null; act: Act }) {
+  const [name, setName] = useState(p.intake.client_name ?? "");
+  const [email, setEmail] = useState(p.intake.client_email ?? "");
+  const changed = name !== (p.intake.client_name ?? "") || email !== (p.intake.client_email ?? "");
+  return (
+    <div className="space-y-2">
+      <p className="text-xs font-semibold text-stone-700">Recipient</p>
+      <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Client name" className={inputCls} />
+      <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="client@company.com" type="email" className={inputCls} />
+      {changed && (
+        <Button variant="secondary" busy={busy === "recipient"} onClick={() => act("recipient", "Couldn't update the recipient", `/api/proposals/${p.id}/recipient`, "PATCH", { client_name: name, client_email: email })}>
+          Save recipient
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function ApproverPanel({ p, busy, act, approvalsConfigured }: { p: Proposal; busy: string | null; act: Act; approvalsConfigured: boolean }) {
+  const [name, setName] = useState("");
+  const [code, setCode] = useState("");
+  const [note, setNote] = useState("");
+  const base = `/api/proposals/${p.id}/decision`;
+  return (
+    <Card title="Next step: internal approval">
+      <p className="mb-3 text-sm text-stone-600">
+        Submitted by {p.submitted_by}. A second person reviews the full proposal on the left, then approves it or asks for changes. Nothing can reach the client until it&apos;s approved.
+      </p>
+      {!approvalsConfigured && <p className="mb-2 text-sm font-medium text-red-700">Approver code isn&apos;t configured on this server.</p>}
+      <div className="space-y-3">
+        <Field label="Approver name" required>
+          <input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
+        </Field>
+        <Field label="Approver code" required>
+          <input value={code} onChange={(e) => setCode(e.target.value)} type="password" className={inputCls} />
+        </Field>
+        <Field label="Note" hint="Required when requesting changes.">
+          <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} className={inputCls} />
+        </Field>
+      </div>
+      <div className="mt-3 flex gap-2">
+        <Button busy={busy === "approve"} onClick={() => act("approve", "Approval failed", base, "POST", { decision: "approve", approver_name: name, approver_code: code, note })}>
+          Approve
+        </Button>
+        <Button
+          variant="secondary"
+          busy={busy === "changes"}
+          onClick={() => act("changes", "Couldn't request changes", base, "POST", { decision: "request_changes", approver_name: name, approver_code: code, note })}
+        >
+          Request changes
+        </Button>
+      </div>
+    </Card>
+  );
+}
