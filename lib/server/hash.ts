@@ -12,5 +12,5 @@ export const newToken = () => randomBytes(24).toString("base64url");
 export const fingerprint = (owner: string, intake: Intake, material: string | null) =>
   sha256(`owner=${owner}\n${canonicalIntake(intake, material)}`);
 
-/** Hash of exactly what the client would receive. Approval is bound to this. */
-export const contentHash = (p: Pick<Proposal, "intake" | "sections">) => sha256(proposalMarkdown(p));
+/** Hash of exactly what the client would receive, and where. Approval is bound to this. */
+export const contentHash = (p: Pick<Proposal, "intake" | "sections">) => sha256(`to=${p.intake.client_email ?? ""}\n${proposalMarkdown(p)}`);
