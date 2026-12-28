@@ -1,6 +1,6 @@
 // Reading a call transcript, and refusing anything the AI "found" that isn't in it. Pure.
 import { unsupportedFigures } from "./check-ai";
-import { isValidEmail, parseCallDate } from "./intake";
+import { isValidEmail, looksBinary, parseCallDate } from "./intake";
 import { findMoney, pricingProblem } from "./money";
 import { INTAKE_KEYS, type IntakeKey } from "./types";
 
@@ -17,8 +17,7 @@ export function parseTranscript(raw: unknown): { lines?: Line[]; error?: string 
   if (raw.length > MAX_TRANSCRIPT_CHARS) {
     return { error: `The transcript is ${raw.length.toLocaleString()} characters; the limit is ${MAX_TRANSCRIPT_CHARS.toLocaleString()}. Cut it to the relevant part.` };
   }
-  const garbled = raw.match(/\uFFFD/g)?.length ?? 0;
-  if (raw.includes("\u0000") || garbled > 20) return { error: "That doesn't look like a text file. Use a .txt or .vtt transcript saved as UTF-8." };
+  if (looksBinary(raw)) return { error: "That doesn't look like a text file. Use a .txt or .vtt transcript saved as UTF-8." };
 
   const rows = raw.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").split("\n").map((r) => r.trim());
   const vtt = rows[0]?.startsWith("WEBVTT");

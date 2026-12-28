@@ -37,6 +37,14 @@ export const RECOMMENDED: IntakeKey[] = [
 ];
 
 export const MAX_FIELD_CHARS = 5_000;
+export const MAX_NAME_CHARS = 200;
+export const MAX_EMAIL_CHARS = 254;
+
+/** Lowercases the domain only: the part before @ belongs to the recipient's server. */
+export const normaliseEmail = (s: string) => s.replace(/@[^@]*$/, (domain) => domain.toLowerCase());
+
+/** A file that isn't text shows up as null bytes or a run of replacement characters. */
+export const looksBinary = (s: string) => s.includes("\u0000") || (s.match(/\uFFFD/g)?.length ?? 0) > 20;
 /** Names go into titles, file names and the email subject: one line, no markup. */
 export const NAME_FIELDS: IntakeKey[] = ["client_name", "company_name", "salesperson_name"];
 export const hasMarkup = (s: string) => /<\/?[a-z!][^>]*>/i.test(s);
@@ -97,14 +105,15 @@ export function validateIntake(raw: unknown, rawMaterial?: unknown): IntakeResul
     let s = clean(v);
     if (s && (NAME_FIELDS.includes(key) || key === "client_email")) s = s.replace(/[\s\u0000-\u001f\u2028\u2029]+/g, " ");
     if (s && NAME_FIELDS.includes(key) && hasMarkup(s)) errors[key] = `${FIELD_LABELS[key]} can't contain HTML tags.`;
-    if (s && s.length > MAX_FIELD_CHARS) {
-      errors[key] = `${FIELD_LABELS[key]} is ${s.length.toLocaleString()} characters; the limit is ${MAX_FIELD_CHARS.toLocaleString()}.`;
+    const limit = NAME_FIELDS.includes(key) ? MAX_NAME_CHARS : key === "client_email" ? MAX_EMAIL_CHARS : MAX_FIELD_CHARS;
+    if (s && s.length > limit) {
+      errors[key] = `${FIELD_LABELS[key]} is ${s.length.toLocaleString()} characters; the limit is ${limit.toLocaleString()}.`;
     }
     intake[key] = s;
   }
 
   if (intake.client_email) {
-    intake.client_email = intake.client_email.toLowerCase();
+    intake.client_email = normaliseEmail(intake.client_email);
     if (!EMAIL_RE.test(intake.client_email)) errors.client_email = "Client email doesn't look like an email address.";
   }
   if (intake.date_of_call && !parseCallDate(intake.date_of_call)) {
@@ -135,6 +144,7 @@ export function validateIntake(raw: unknown, rawMaterial?: unknown): IntakeResul
       errors.supporting_material = "Supporting material must be text.";
     } else {
       supporting_material = clean(rawMaterial);
+      if (looksBinary(rawMaterial)) errors.supporting_material = "That doesn't look like text. Use a .txt or .md file saved as UTF-8, or paste the relevant parts.";
       if (supporting_material && supporting_material.length > MAX_MATERIAL_CHARS) {
         // Refuse rather than silently truncate: the salesperson should choose what to keep.
         errors.supporting_material = `Supporting material is ${supporting_material.length.toLocaleString()} characters; the limit is ${MAX_MATERIAL_CHARS.toLocaleString()}. Trim it to the relevant parts.`;

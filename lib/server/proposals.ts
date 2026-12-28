@@ -1,6 +1,6 @@
 import "server-only";
 import { reviewWarnings, withCurrentChecks } from "../checks";
-import { hasMarkup, isValidEmail, validateIntake, FIELD_LABELS } from "../intake";
+import { hasMarkup, isValidEmail, validateIntake, normaliseEmail, FIELD_LABELS, MAX_EMAIL_CHARS, MAX_NAME_CHARS } from "../intake";
 import {
   AI_SECTION_KEYS,
   blockingIssues,
@@ -390,11 +390,12 @@ export async function updateRecipient(id: string, body: Record<string, unknown>,
   checkVersion(p, body.expected_version);
   assertEditable(p);
   const name = typeof body.client_name === "string" ? body.client_name.replace(/\s+/g, " ").trim() : "";
-  const email = typeof body.client_email === "string" ? body.client_email.trim().toLowerCase() : "";
+  const email = typeof body.client_email === "string" ? normaliseEmail(body.client_email.trim()) : "";
   const fields: Record<string, string> = {};
   if (!name) fields.client_name = `${FIELD_LABELS.client_name} is required.`;
+  else if (name.length > MAX_NAME_CHARS) fields.client_name = `${FIELD_LABELS.client_name} is over ${MAX_NAME_CHARS} characters.`;
   else if (hasMarkup(name)) fields.client_name = `${FIELD_LABELS.client_name} can't contain HTML tags.`;
-  if (!isValidEmail(email)) fields.client_email = "Enter a valid email address.";
+  if (!isValidEmail(email) || email.length > MAX_EMAIL_CHARS) fields.client_email = "Enter a valid email address.";
   if (Object.keys(fields).length) throw new AppError("invalid_recipient", "Check the client details.", 422, { fields });
 
   const intake = { ...p.intake, client_name: name, client_email: email };

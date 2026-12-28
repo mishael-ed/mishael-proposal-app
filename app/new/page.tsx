@@ -7,7 +7,7 @@ import { useUser } from "@/components/useUser";
 import { Button, Card, ErrorBox, Field, inputCls } from "@/components/ui";
 import { TranscriptFill } from "@/components/TranscriptFill";
 import { api, type ApiError } from "@/lib/client";
-import { FIELD_LABELS, MAX_MATERIAL_CHARS, REQUIRED_TO_GENERATE } from "@/lib/intake";
+import { FIELD_LABELS, looksBinary, MAX_MATERIAL_CHARS, REQUIRED_TO_GENERATE } from "@/lib/intake";
 import { COMPLETE_SAMPLE, MATERIAL_SAMPLE_INTAKE, MATERIAL_SAMPLE_TEXT, MISSING_INFO_SAMPLE } from "@/lib/samples";
 import { INTAKE_KEYS, type Intake, type IntakeKey, type Proposal } from "@/lib/types";
 
@@ -51,7 +51,10 @@ export default function NewProposal() {
         setFileNote(`"${f.name}" isn't a text file. Paste its relevant parts instead (PDF and Word aren't read).`);
         return;
       }
-      parts.push(`--- ${f.name} ---\n${await f.text()}`);
+      const text = await f.text();
+      if (!text.trim()) return setFileNote(`"${f.name}" is empty, so nothing was added.`);
+      if (looksBinary(text)) return setFileNote(`"${f.name}" isn't readable text, so nothing was added.`);
+      parts.push(`--- ${f.name} ---\n${text}`);
     }
     setMaterial((m) => [m, ...parts].filter(Boolean).join("\n\n"));
     setFileNote(`Added ${files.length} file(s).`);
