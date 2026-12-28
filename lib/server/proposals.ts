@@ -10,7 +10,7 @@ import {
   proposalMarkdown,
   type AiSectionKey,
 } from "../sections";
-import type { Intake, Proposal, ProposalStatus, Section, SectionKey, User } from "../types";
+import type { Proposal, ProposalStatus, Section, SectionKey, User } from "../types";
 import { generateSections, regenerateSection } from "./ai";
 import { emailRedirect } from "./redirect";
 import { config, publicBaseUrl } from "./config";

@@ -152,6 +152,16 @@ r = await call("PATCH", `/api/proposals/${p.id}/sections/introduction`, { conten
 p = r.json.proposal;
 check("4. manual edit saved and previous version kept for undo", r.status === 200 && p.sections[0].edited_by_human && p.sections[0].previous_content);
 
+// ---- money and promises typed by hand need confirming, then clear
+const kept = p.sections[0].content;
+r = await call("PATCH", `/api/proposals/${p.id}/sections/introduction`, { content: `${kept}\n\nWe add a full refund guarantee and extra support for five thousand dollars.`, ...ver(p) });
+p = r.json.proposal;
+check("review: a typed amount and promise are flagged", p.sections[0].warnings.length === 3, p.sections[0].warnings.join(" | ").slice(0, 120));
+r = await call("POST", `/api/proposals/${p.id}/submit`, ver(p));
+check("review: ...and block submission until confirmed", r.status === 422 && /to check/.test(r.json.error.message));
+r = await call("PATCH", `/api/proposals/${p.id}/sections/introduction`, { content: kept, ...ver(p) });
+p = r.json.proposal;
+
 // ---- 5. human approval
 r = await call("POST", `/api/proposals/${p.id}/send`, ver(p));
 check("5. sending a draft is refused", r.status === 403 && r.json.error.code === "not_approved");

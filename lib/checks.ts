@@ -15,6 +15,15 @@ const MIN_WORDS: Partial<Record<SectionKey, number>> = {
 const LEFTOVER = /\b(tbd|tbc|xxx+|todo|lorem ipsum)\b|needs[\s_-]*input/i;
 const GAP_MARKER = /\[\[NEEDS INPUT:[^\]]*\]\]/g;
 
+const PROMISE =
+  /\b(guarantee\w*|warrant(y|ies|ed)|refund\w*|money[\s-]?back|complimentary|unlimited|penalt(y|ies)|liquidated damages|we promise|risk[\s-]free|lifetime|no (extra |additional )?(cost|charge|fee)s?|free of charge)\b|(?<!feel |-)\bfree\b(?!\s?up\b|\s+(your|their|the)\b|\s+(time|from)\b)/gi;
+
+/** Review: wording that commits the company to something. */
+export function promiseWarnings(text: string): string[] {
+  const words = new Set([...text.matchAll(PROMISE)].map((m) => m[0].toLowerCase()));
+  return [...words].map((w) => `"${w}" reads as a promise. Confirm the company has agreed to it.`);
+}
+
 /** Block: why this section is unfinished, or null. Proper gap markers are reported separately. */
 export function placeholderProblem(key: SectionKey, content: string): string | null {
   const text = content.replace(GAP_MARKER, " ");
@@ -35,10 +44,14 @@ type Source = Pick<Proposal, "intake"> & { supporting_material?: string | null }
 export function reviewWarnings(section: Pick<Section, "content" | "source">, p: Source): string[] {
   const text = section.content.replace(GAP_MARKER, " ");
   // Price and timeline sections are copied from their fields, so their figures are the source.
-  if (section.source === "intake") return [];
-  return unsupportedFigures(text, { intake: p.intake, supporting_material: p.supporting_material ?? null }).map(
-    (f) => `"${f}" doesn't match anything in the intake. Check it is correct.`,
-  );
+  // Promises are flagged everywhere, including there.
+  const figures =
+    section.source === "intake"
+      ? []
+      : unsupportedFigures(text, { intake: p.intake, supporting_material: p.supporting_material ?? null }).map(
+          (f) => `"${f}" doesn't match anything in the intake. Check it is correct.`,
+        );
+  return [...figures, ...promiseWarnings(text)];
 }
 
 /** Warnings nobody has confirmed yet. A confirmation covers only what was shown at the time. */
