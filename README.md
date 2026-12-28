@@ -66,7 +66,7 @@ AI_FAKE=1 FAILURE_DRILLS=on RATE_LIMIT_SCALE=20 APP_PASSCODE=test-pass APPROVER_
 BASE_URL=http://localhost:3456 APP_PASSCODE=test-pass APPROVER_CODE=approve-123 npm run test:e2e
 ```
 
-The end-to-end suite runs the 7 brief scenarios plus rerun and concurrency checks (39 checks). `AI_FAKE=1` uses canned text, so it costs nothing. Run the AI-quality scenarios with the real key by hand (see `docs/testing-evidence.md`).
+The end-to-end suite runs the 7 brief scenarios plus rerun and concurrency checks (39 checks). `AI_FAKE=1` uses canned text, so it costs nothing. Run the AI-quality scenarios with the real key by hand.
 
 ## Deploying (Vercel + Supabase)
 
