@@ -1,5 +1,6 @@
 // Proposal structure (adapted from assets/proposal-template.md) and the deterministic parts of it.
 // Pure: safe to import from client components.
+import { isFiller, placeholderProblem } from "./checks";
 import { FIELD_LABELS } from "./intake";
 import { pricingProblem } from "./money";
 import type { Intake, IntakeKey, Proposal, Section, SectionKey, SectionSource } from "./types";
@@ -138,13 +139,18 @@ export function blockingIssues(p: Pick<Proposal, "intake" | "sections">): Blocki
   const price = p.intake.estimated_pricing;
   const priceProblem = price ? pricingProblem(price) : null;
   if (priceProblem) issues.push({ section: "pricing", message: `Pricing: ${priceProblem}` });
+  for (const key of ["proposed_timeline", "estimated_pricing"] as const) {
+    const value = p.intake[key];
+    if (value && isFiller(value)) issues.push({ message: `${FIELD_LABELS[key]} is a placeholder ("${value}").` });
+  }
   const fixed = buildDeterministicSections(p.intake);
   for (const s of p.sections) {
     // Price and timeline are copied from their fields. Anything else in there was typed around the checks.
     if ((s.key === "pricing" || s.key === "timeline") && s.content !== fixed[s.key] && !findGaps(s.content).length) {
       issues.push({ section: s.key, message: `${s.title} doesn't match its field. Enter the value again with Edit.` });
     }
-    if (!s.content.trim()) issues.push({ section: s.key, message: `${s.title} is empty.` });
+    const unfinished = s.content.trim() ? placeholderProblem(s.key, s.content) : "is empty";
+    if (unfinished) issues.push({ section: s.key, message: `${s.title} ${unfinished}.` });
     for (const g of findGaps(s.content)) issues.push({ section: s.key, message: `${s.title} needs input: ${g}` });
     if (s.warnings.length && !s.warnings_acknowledged) {
       issues.push({ section: s.key, message: `${s.title} has ${s.warnings.length} figure(s) to check.` });

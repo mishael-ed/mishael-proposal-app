@@ -421,6 +421,11 @@ export async function decide(id: string, body: Record<string, unknown>, user: Us
       return saved;
     }
 
+    const problems = blockingIssues(p).map((i) => i.message);
+    if (problems.length) {
+      throw new AppError("not_ready", `This can't be approved yet: ${problems.join(" ")} Request changes so it can be fixed.`, 422);
+    }
+
     const saved = await store.updateProposal(p.id, p.version, {
       status: "approved",
       approval: { approved_by: approver, approved_at: new Date().toISOString(), approved_hash: hash, note },
@@ -477,13 +482,9 @@ export async function send(id: string, body: Record<string, unknown>, user: User
     run.at("document");
     maybeDrill(drill, "document");
     const markdown = proposalMarkdown(current);
-    const problems = [
-      ...findGaps(markdown).map((g) => `unfilled gap: ${g}`),
-      ...(markdown.includes("{{") ? ["template placeholder left in text"] : []),
-      ...current.sections.filter((s) => !s.content.trim()).map((s) => `empty section: ${s.key}`),
-    ];
+    const problems = blockingIssues(current).map((i) => i.message);
     if (problems.length) {
-      throw new AppError("document_invalid", "The final document failed its checks, so it wasn't created.", 422, { detail: problems.join("; ") });
+      throw new AppError("document_invalid", `The final document failed its checks, so nothing was sent. ${problems.join(" ")} Edit the proposal and get it approved again.`, 422, { detail: problems.join("; ") });
     }
     const hash = contentHash(current);
     const withDoc = await store.updateProposal(current.id, current.version, {
