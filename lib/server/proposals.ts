@@ -18,7 +18,7 @@ import { config, publicBaseUrl } from "./config";
 import { renderClientEmail, emailMode, sendEmail } from "./email";
 import { clientPdf } from "./pdf";
 import { AppError } from "./errors";
-import { contentHash, fingerprint, newId, newToken } from "./hash";
+import { contentHash, fingerprint, newId, newToken, sha256 } from "./hash";
 import { maybeDrill, Run, type DrillStep } from "./runs";
 import { getStore, type Store } from "./store";
 
@@ -229,6 +229,47 @@ async function markGenerationFailed(store: Store, id: string) {
   } catch (e) {
     console.error("[generate] could not mark failed:", e);
   }
+}
+
+/**
+ * The client wants changes after sending. The sent proposal stays exactly as it was; this
+ * copies it into a new draft that has to be approved again. No AI call.
+ */
+export async function reviseProposal(id: string, user: User) {
+  requireSalesperson(user);
+  const store = getStore();
+  const p = await loadFor(store, id, user);
+  if (p.status !== "sent" && p.status !== "exported") {
+    throw new AppError("bad_state", "Only a proposal that has been sent needs a new version. Edit this one instead.", 409);
+  }
+  const now = new Date().toISOString();
+  const { created, proposal } = await store.insertProposal({
+    ...p,
+    id: newId(),
+    // One new version per sent proposal, however many times the button is pressed.
+    fingerprint: sha256(`revision-of=${p.id}`),
+    revision_of: p.id,
+    status: "draft",
+    version: 1,
+    created_at: now,
+    updated_at: now,
+    public_token: newToken(),
+    submitted_hash: null,
+    submitted_by: null,
+    review_note: null,
+    approval: null,
+    final_document: null,
+    delivery: null,
+    last_error: null,
+    history: [],
+    revoked: null,
+    send_attempt: 0,
+  });
+  if (created) {
+    const run = await Run.start(store, proposal.id, "new_version", user.email);
+    await run.succeed(`New version of the proposal sent on ${p.delivery?.delivered_at.slice(0, 10) ?? "an earlier date"}`, { from: p.id });
+  }
+  return { proposal: withCurrentChecks(proposal) };
 }
 
 // ---------------------------------------------------------------- edit / regenerate

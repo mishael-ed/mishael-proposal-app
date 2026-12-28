@@ -152,6 +152,8 @@ export interface Proposal {
   /** Earlier spellings of the client name, so the old one can't stay in the text. */
   former_client_names?: string[];
   history?: KeptVersion[];
+  /** The sent proposal this one is a new version of. */
+  revision_of?: string;
   /** The client link was turned off. */
   revoked?: { at: string; by: string; reason: string } | null;
   last_error: LastError | null;

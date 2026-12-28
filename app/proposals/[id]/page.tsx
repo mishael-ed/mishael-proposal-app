@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { ActivityLog } from "@/components/ActivityLog";
 import { AppShell } from "@/components/AppShell";
@@ -202,6 +202,7 @@ function ProposalPage() {
           )}
 
           <NextStep p={p} role={user.role} issues={issues} busy={busy} act={act} appStatus={appStatus} />
+          {["sent", "exported"].includes(p.status) && user.role === "salesperson" && <NewVersion id={p.id} />}
           {["sent", "exported"].includes(p.status) && <ClientLink p={p} isManager={user.role === "manager"} busy={busy} act={act} />}
           <History versions={p.history ?? []} />
 
@@ -464,6 +465,28 @@ function Recipient({ p, busy, act }: { p: Proposal; busy: string | null; act: Ac
         </Button>
       )}
     </div>
+  );
+}
+
+function NewVersion({ id }: { id: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+  const start = async () => {
+    setBusy(true);
+    const r = await api<{ proposal: Proposal }>(`/api/proposals/${id}/revise`, { method: "POST" });
+    setBusy(false);
+    if (!r.ok) return setError(r.error);
+    router.push(`/proposals/${r.data.proposal.id}`);
+  };
+  return (
+    <Card title="Client wants changes?">
+      <p className="mb-2 text-xs text-stone-500">Makes a new draft from this one. It needs approval again. What the client already has stays as it is.</p>
+      {error && <div className="mb-2"><ErrorBox error={error} title="Couldn't start a new version" /></div>}
+      <Button variant="secondary" busy={busy} onClick={start}>
+        Start a new version
+      </Button>
+    </Card>
   );
 }
 
