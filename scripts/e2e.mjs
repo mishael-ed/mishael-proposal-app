@@ -385,6 +385,18 @@ r = await call("POST", `/api/proposals/${fr.id}/sections/introduction`, { action
 const after = (await call("GET", `/api/proposals/${fr.id}`)).json.proposal;
 check("failure: a failed regeneration keeps the old text and says so", r.status >= 500 && after.sections[0].content === fr.sections[0].content && /unchanged/.test(r.json.error.message), r.json.error.message);
 
+// ---- behaviour that already worked, so it stays working
+let kept1 = (await call("POST", "/api/proposals", { intake: intake({ company_name: `Regress ${tag}` }) })).json.proposal;
+r = await call("PATCH", `/api/proposals/${kept1.id}/sections/introduction`, { content: "   ", ...ver(kept1) });
+check("regression: an emptied section is refused", r.status === 422);
+kept1 = (await call("POST", `/api/proposals/${kept1.id}/submit`, ver(kept1))).json.proposal;
+r = await call("PATCH", `/api/proposals/${kept1.id}/sections/deliverables`, { content: "- A driver delivery form\n- A daily summary report for operations", ...ver(kept1) });
+check("regression: editing while awaiting approval returns it to draft", r.json.proposal?.status === "draft");
+const signedIn = cookie;
+cookie = "";
+check("regression: export needs a sign-in", (await call("GET", `/api/proposals/${kept1.id}/export?format=pdf`)).status === 401);
+cookie = signedIn;
+
 const failed = results.filter((x) => !x.ok).length;
 console.log(`\n${results.length - failed}/${results.length} passed`);
 server.kill();
