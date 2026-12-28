@@ -1,5 +1,6 @@
 // Intake validation and normalisation. Pure functions: no I/O, no AI.
 import { pricingProblem } from "./money";
+import { nonsenseProblem } from "./nonsense";
 import { timelineProblem } from "./timeline";
 import { INTAKE_KEYS, type Intake, type IntakeKey } from "./types";
 
@@ -34,6 +35,14 @@ export const RECOMMENDED: IntakeKey[] = [
   "recommended_services",
   "proposed_timeline",
   "estimated_pricing",
+];
+
+// Names are left alone: "IBM" and "Xq" are real companies.
+const MIN_REAL_WORDS: [IntakeKey, number][] = [
+  ["client_needs_summary", 3],
+  ["project_scope", 3],
+  ["goals_and_objectives", 1],
+  ["recommended_services", 1],
 ];
 
 export const MAX_FIELD_CHARS = 5_000;
@@ -130,6 +139,12 @@ export function validateIntake(raw: unknown, rawMaterial?: unknown): IntakeResul
   if (intake.proposed_timeline && !errors.proposed_timeline) {
     const problem = timelineProblem(intake.proposed_timeline);
     if (problem) errors.proposed_timeline = `Proposed timeline can't be used. ${problem}`;
+  }
+
+  // Checked here, in code, so keyboard mashing never costs an AI call.
+  for (const [key, minWords] of MIN_REAL_WORDS) {
+    const problem = intake[key] && !errors[key] ? nonsenseProblem(intake[key], minWords) : null;
+    if (problem) errors[key] = `${FIELD_LABELS[key]} ${problem}`;
   }
 
   for (const key of REQUIRED_TO_GENERATE) {

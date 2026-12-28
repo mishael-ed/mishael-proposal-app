@@ -116,6 +116,8 @@ check("rerun: two simultaneous identical submits create one proposal", a.json?.p
 // ---- 2. missing information
 r = await call("POST", "/api/proposals", { intake: intake({ project_scope: "", client_needs_summary: "TBD" }) });
 check("2. missing core facts: generation refused with field errors", r.status === 422 && r.json.error.fields.project_scope && r.json.error.fields.client_needs_summary);
+r = await call("POST", "/api/proposals", { intake: intake({ project_scope: "jkl", client_needs_summary: "asdf" }) });
+check("2. random letters: generation refused before any AI call", r.status === 422 && r.json.error.fields.project_scope && r.json.error.fields.client_needs_summary);
 r = await call("POST", "/api/proposals", { intake: intake({ company_name: `Greenleaf ${tag}`, client_email: "", estimated_pricing: "", proposed_timeline: "tbc", recommended_services: "" }) });
 const gappy = r.json?.proposal;
 const gapText = JSON.stringify(gappy?.sections ?? []);
