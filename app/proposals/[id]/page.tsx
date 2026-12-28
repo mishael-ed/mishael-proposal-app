@@ -223,8 +223,8 @@ function ProposalPage() {
           {p.sections.length > 0 && (
             <Card title="Download">
               <div className="flex gap-2">
-                <a className="rounded-md border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-100" href={`/api/proposals/${p.id}/export?format=html`}>
-                  HTML (print to PDF)
+                <a className="rounded-md bg-stone-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-stone-700" href={`/api/proposals/${p.id}/export?format=pdf`}>
+                  Download PDF
                 </a>
                 <a className="rounded-md border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-100" href={`/api/proposals/${p.id}/export?format=md`}>
                   Markdown
@@ -323,8 +323,8 @@ function NextStep({ p, role, issues, busy, act, appStatus }: { p: Proposal; role
 
   if (p.status === "approved" || p.status === "sending") {
     const url = typeof window !== "undefined" ? `${window.location.origin}/p/${p.public_token}` : "";
-    const email = renderClientEmail(p.intake, url);
     const exportMode = appStatus?.email === "export";
+    const email = renderClientEmail(p.intake, url, !exportMode);
     return (
       <Card title="Next step: deliver to client">
         <p className="mb-2 text-sm">
@@ -340,6 +340,7 @@ function NextStep({ p, role, issues, busy, act, appStatus }: { p: Proposal; role
             <strong>Subject:</strong> {email.subject}
           </p>
           <pre className="mt-2 font-sans whitespace-pre-wrap text-stone-700">{email.body}</pre>
+          {!exportMode && <p className="mt-2 text-stone-500">Attached: the proposal as a PDF.</p>}
         </div>
         <Button className="mt-3 w-full" busy={busy === "send"} onClick={() => act("send", "Delivery failed", `${base}/send`, "POST")}>
           {p.status === "sending" ? "Retry delivery (won't double-send)" : exportMode ? "Finalise document & prepare email" : "Send to client"}

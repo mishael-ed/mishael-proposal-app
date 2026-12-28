@@ -11,7 +11,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
  * Sends through Resend. The idempotency key is derived from the approved content, so a retry
  * after a timeout (or a rerun after a crash) can't send the client a second copy.
  */
-export async function sendEmail(args: { to: string; subject: string; body: string; idempotencyKey: string }): Promise<{ id: string }> {
+export async function sendEmail(args: { to: string; subject: string; body: string; idempotencyKey: string; attachment: { filename: string; content: Buffer } }): Promise<{ id: string }> {
   const key = config.resendKey();
   if (!key) throw new AppError("email_not_configured", "Email sending isn't configured (RESEND_API_KEY).", 503, { step: "email" });
 
@@ -31,7 +31,14 @@ export async function sendEmail(args: { to: string; subject: string; body: strin
           "Content-Type": "application/json",
           "Idempotency-Key": args.idempotencyKey,
         },
-        body: JSON.stringify({ from: config.emailFrom(), to: [args.to], subject: args.subject, text: args.body, html }),
+        body: JSON.stringify({
+          from: config.emailFrom(),
+          to: [args.to],
+          subject: args.subject,
+          text: args.body,
+          html,
+          attachments: [{ filename: args.attachment.filename, content: args.attachment.content.toString("base64") }],
+        }),
         signal: AbortSignal.timeout(15_000),
       });
     } catch (e) {

@@ -14,6 +14,7 @@ import type { Intake, Proposal, ProposalStatus, Section, SectionKey, User } from
 import { generateSections, regenerateSection } from "./ai";
 import { config } from "./config";
 import { renderClientEmail, emailMode, sendEmail } from "./email";
+import { clientPdf } from "./pdf";
 import { AppError } from "./errors";
 import { contentHash, fingerprint, newId, newToken } from "./hash";
 import { maybeDrill, Run, type DrillStep } from "./runs";
@@ -450,14 +451,15 @@ export async function send(id: string, body: Record<string, unknown>, origin: st
     if (!withDoc) throw conflict();
     current = withDoc;
     const url = `${origin}/p/${current.public_token}`;
-    const { subject, body: emailBody } = renderClientEmail(current.intake, url);
+    const mode = emailMode();
+    const attachment = mode === "email" ? await clientPdf(current) : null;
+    const { subject, body: emailBody } = renderClientEmail(current.intake, url, !!attachment);
 
     run.at("email");
     maybeDrill(drill, "email");
-    const mode = emailMode();
     let messageId: string | null = null;
-    if (mode === "email") {
-      messageId = (await sendEmail({ to: current.intake.client_email!, subject, body: emailBody, idempotencyKey: `proposal-${current.id}-${hash.slice(0, 32)}` })).id;
+    if (attachment) {
+      messageId = (await sendEmail({ to: current.intake.client_email!, subject, body: emailBody, idempotencyKey: `proposal-${current.id}-${hash.slice(0, 32)}`, attachment })).id;
       delivered = true;
     }
 

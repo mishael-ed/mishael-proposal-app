@@ -8,7 +8,7 @@ A small web app that turns discovery-call notes into a client-ready proposal. Cl
 2. **Generate.** Code checks the input first. Without company, salesperson, needs or scope, generation is refused, because the proposal would have to be invented. Other missing fields are allowed, but they appear as `[[NEEDS INPUT: …]]` markers, never guesses.
 3. **Review.** Each section can be edited by hand, regenerated alone (with an optional instruction such as "shorter"), or undone. Figures in AI text that can't be found in the intake are flagged until someone confirms them.
 4. **Approve.** "Submit for approval" is blocked while any gap, unchecked figure or missing client email remains. Managers see what's waiting at the top of their log, then approve or request changes. Approval is bound to a hash of the exact text, so any edit afterwards cancels it.
-5. **Deliver.** The approved text is frozen into a final document at `/p/<token>` (printable to PDF) and emailed to the client using the client email template, or prepared for manual sending if email isn't configured.
+5. **Deliver.** The approved text is frozen into a final document at `/p/<token>` (with a PDF download) and emailed to the client, with the PDF attached, using the client email template, or prepared for manual sending if email isn't configured.
 6. **Log.** The proposal log lists every proposal with status and approver. Each proposal has an activity log: every action is a run with a run id, its steps, and the step it failed at.
 
 ## Accounts and roles

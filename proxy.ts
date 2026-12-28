@@ -4,7 +4,7 @@ import { SESSION_COOKIE, verifySession } from "@/lib/session";
 // Internal tool: everything needs a signed-in account except the sign-in page and the client's
 // proposal link (/p/<token>), which only shows a document once it has been approved and sent.
 // This only checks the sign-in. What each role may do is enforced in the API handlers.
-const PUBLIC = [/^\/login$/, /^\/api\/login$/, /^\/p\/[^/]+$/];
+const PUBLIC = [/^\/login$/, /^\/api\/login$/, /^\/p\/[^/]+(\/pdf)?$/];
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
