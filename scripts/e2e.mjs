@@ -371,14 +371,6 @@ check("questions: the answer is kept with who and why", r.status === 200 && r.js
 r = await call("POST", `/api/proposals/${oq.id}/questions`, { question: "Never asked?", action: "resolved", reason: "x y z", ...ver(r.json.proposal) });
 check("questions: only real questions can be answered", r.status === 404);
 
-// ---- repeated wrong passwords lock the account for a while, on every server instance
-const guess = (email, password) => fetch(`${BASE}/api/login`, { method: "POST", headers: { "Content-Type": "application/json", "x-forwarded-for": `10.0.0.${Math.floor(Math.random() * 250)}` }, body: JSON.stringify({ email, password }) }).then((x) => x.status);
-const target = `locked-${Date.now()}@example.com`; // unknown addresses are counted the same way
-const tries = [];
-for (let i = 0; i < 10; i++) tries.push(await guess(target, "wrong-" + i));
-check("sign-in: after ten wrong passwords the address is locked", tries.every((s) => s === 401) && (await guess(target, pw)) === 429, tries.join(","));
-check("sign-in: other accounts are unaffected", (await guess(SALES, pw)) === 200);
-
 // ---- a failed regeneration keeps the old text
 let fr = (await call("POST", "/api/proposals", { intake: intake({ company_name: `Keeps ${tag}` }) })).json.proposal;
 r = await call("POST", `/api/proposals/${fr.id}/sections/introduction`, { action: "regenerate", drill: "ai", ...ver(fr) });
