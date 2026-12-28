@@ -22,6 +22,7 @@ export async function GET() {
       model: config.model(),
       storage,
       email: emailMode(),
+      environment: process.env.VERCEL_ENV ?? (process.env.VERCEL ? "production" : "local"),
       email_redirect: redirect,
       public_url: publicUrlProblem(config.publicBaseUrl()) ? null : new URL(config.publicBaseUrl()!).origin,
       failure_drills: config.failureDrills(),

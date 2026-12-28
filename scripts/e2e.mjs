@@ -373,9 +373,10 @@ check("questions: only real questions can be answered", r.status === 404);
 
 // ---- repeated wrong passwords lock the account for a while, on every server instance
 const guess = (email, password) => fetch(`${BASE}/api/login`, { method: "POST", headers: { "Content-Type": "application/json", "x-forwarded-for": `10.0.0.${Math.floor(Math.random() * 250)}` }, body: JSON.stringify({ email, password }) }).then((x) => x.status);
+const target = `locked-${Date.now()}@example.com`; // unknown addresses are counted the same way
 const tries = [];
-for (let i = 0; i < 10; i++) tries.push(await guess(OTHER, "wrong-" + i));
-check("sign-in: ten wrong passwords, then even the right one is refused", tries.every((s) => s === 401) && (await guess(OTHER, pw)) === 429, tries.join(","));
+for (let i = 0; i < 10; i++) tries.push(await guess(target, "wrong-" + i));
+check("sign-in: after ten wrong passwords the address is locked", tries.every((s) => s === 401) && (await guess(target, pw)) === 429, tries.join(","));
 check("sign-in: other accounts are unaffected", (await guess(SALES, pw)) === 200);
 
 // ---- a failed regeneration keeps the old text

@@ -400,7 +400,8 @@ function NextStep({ p, role, issues, busy, act, appStatus }: { p: Proposal; role
       <p className="text-sm">
         {p.status === "sent" ? (
           <>
-            Emailed to <strong>{d.redirected_to ?? d.to}</strong> on {fmtTime(d.delivered_at)}.
+            {d.confirmed_by ? "Confirmed as received by" : "Accepted for delivery to"} <strong>{d.redirected_to ?? d.to}</strong> on {fmtTime(d.delivered_at)}.
+            {!d.confirmed_by && <span className="block text-xs text-stone-500">The email service accepted it. Bounces aren&apos;t shown here.</span>}
             {d.redirected_to && <span className="block text-amber-700">Test setup: {d.to} was not emailed.</span>}
           </>
         ) : (
