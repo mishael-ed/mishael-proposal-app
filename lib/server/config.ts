@@ -1,4 +1,6 @@
 import "server-only";
+import { publicUrlProblem } from "../public-url";
+import { AppError } from "./errors";
 
 /** All environment access in one place. Nothing here is ever sent to the browser. */
 const env = (k: string) => {
@@ -34,9 +36,15 @@ export const config = {
   publicBaseUrl: () => env("PUBLIC_BASE_URL"),
 };
 
-/** Base URL for links that go to clients: env override, else the request's own origin. */
-export function baseUrl(req: Request): string {
+/**
+ * The base of every link a client gets. Never taken from the request: a send started from a
+ * laptop or a preview deployment would email that machine's address.
+ */
+export function publicBaseUrl(): string {
   const configured = config.publicBaseUrl();
-  if (configured) return configured.replace(/\/+$/, "");
-  return new URL(req.url).origin;
+  const problem = publicUrlProblem(configured);
+  if (problem) {
+    throw new AppError("no_public_url", `Sending is blocked: ${problem}. Nothing was sent and the proposal is still approved. An admin needs to fix the setting, then send again.`, 503, { step: "link" });
+  }
+  return new URL(configured!).origin;
 }

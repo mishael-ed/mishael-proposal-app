@@ -19,6 +19,7 @@ interface Loaded {
 interface AppStatus {
   email: "email" | "export";
   email_redirect: string | null;
+  public_url: string | null;
   failure_drills: boolean;
 }
 
@@ -323,7 +324,7 @@ function NextStep({ p, role, issues, busy, act, appStatus }: { p: Proposal; role
   if (p.status === "pending_approval") return <ApproverPanel p={p} busy={busy} act={act} />;
 
   if (p.status === "approved" || p.status === "sending") {
-    const url = typeof window !== "undefined" ? `${window.location.origin}/p/${p.public_token}` : "";
+    const url = appStatus?.public_url ? `${appStatus.public_url}/p/${p.public_token}` : "(public address not set)";
     const exportMode = appStatus?.email === "export";
     const email = renderClientEmail(p.intake, url, !exportMode);
     return (

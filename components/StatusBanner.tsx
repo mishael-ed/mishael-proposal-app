@@ -9,6 +9,7 @@ interface Status {
   storage: string;
   email: "email" | "export";
   email_redirect: string | null;
+  public_url: string | null;
   failure_drills: boolean;
 }
 
@@ -26,6 +27,7 @@ export function StatusBanner() {
   if (s.storage === "file") notes.push({ tone: "bg-stone-200 text-stone-800", text: "Local storage (.data/store.json). Development only." });
   if (s.storage === "not_configured") notes.push({ tone: "bg-red-100 text-red-900", text: "The proposal log (database) is not configured." });
   if (s.email === "export") notes.push({ tone: "bg-amber-100 text-amber-900", text: "Email sending is off. Approved proposals are published and the email is prepared for you to send." });
+  if (!s.public_url) notes.push({ tone: "bg-red-100 text-red-900", text: "Sending is blocked: the public address for client links isn't set (PUBLIC_BASE_URL)." });
   if (s.failure_drills) notes.push({ tone: "bg-sky-100 text-sky-900", text: "Failure drills are ON (demo mode)." });
   const redirect = s.email === "email" ? s.email_redirect : null;
   if (!notes.length && !redirect) return null;

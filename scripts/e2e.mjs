@@ -28,9 +28,8 @@ const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "star
     // Empty values override .env.local, so real services are never used.
     SUPABASE_URL: "",
     SUPABASE_SERVICE_ROLE_KEY: "",
-    EMAIL_REDIRECT_TO: "inbox@example.com", RESEND_API_KEY: "",
+    PUBLIC_BASE_URL: "https://proposals.example.test", EMAIL_REDIRECT_TO: "inbox@example.com", RESEND_API_KEY: "",
     ANTHROPIC_API_KEY: "",
-    PUBLIC_BASE_URL: "",
   },
 });
 process.on("exit", () => server.kill());

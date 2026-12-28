@@ -4,6 +4,7 @@ import { emailMode } from "@/lib/server/email";
 import { errorResponse } from "@/lib/server/errors";
 import { emailRedirect } from "@/lib/server/redirect";
 import { getStore } from "@/lib/server/store";
+import { publicUrlProblem } from "@/lib/public-url";
 
 /** What this deployment can do, so the UI can say so plainly instead of failing later. */
 export async function GET() {
@@ -22,6 +23,7 @@ export async function GET() {
       storage,
       email: emailMode(),
       email_redirect: redirect,
+      public_url: publicUrlProblem(config.publicBaseUrl()) ? null : new URL(config.publicBaseUrl()!).origin,
       failure_drills: config.failureDrills(),
     });
   } catch (e) {

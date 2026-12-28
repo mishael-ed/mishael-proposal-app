@@ -13,7 +13,7 @@ import {
 import type { Intake, Proposal, ProposalStatus, Section, SectionKey, User } from "../types";
 import { generateSections, regenerateSection } from "./ai";
 import { emailRedirect } from "./redirect";
-import { config } from "./config";
+import { config, publicBaseUrl } from "./config";
 import { renderClientEmail, emailMode, sendEmail } from "./email";
 import { clientPdf } from "./pdf";
 import { AppError } from "./errors";
@@ -400,7 +400,7 @@ export async function decide(id: string, body: Record<string, unknown>, user: Us
 
 // ---------------------------------------------------------------- delivery
 
-export async function send(id: string, body: Record<string, unknown>, origin: string, user: User, drill: DrillStep | null) {
+export async function send(id: string, body: Record<string, unknown>, user: User, drill: DrillStep | null) {
   const store = getStore();
   const p = await loadFor(store, id, user);
   checkVersion(p, body.expected_version);
@@ -415,6 +415,9 @@ export async function send(id: string, body: Record<string, unknown>, origin: st
     throw new AppError("approval_mismatch", "The content no longer matches what was approved. It needs approving again.", 409, { step: "approval" });
   }
   if (!isValidEmail(p.intake.client_email)) throw new AppError("no_recipient", "The client email is missing or invalid.", 422);
+
+  // Before anything is locked or written: no usable address, no send.
+  const base = publicBaseUrl();
 
   const run = await Run.start(store, p.id, "send", user.email, drill);
   let current = p;
@@ -451,7 +454,7 @@ export async function send(id: string, body: Record<string, unknown>, origin: st
     });
     if (!withDoc) throw conflict();
     current = withDoc;
-    const url = `${origin}/p/${current.public_token}`;
+    const url = `${base}/p/${current.public_token}`;
     const mode = emailMode();
     const attachment = mode === "email" ? await clientPdf(current) : null;
     const { subject, body: emailBody } = renderClientEmail(current.intake, url, !!attachment);
