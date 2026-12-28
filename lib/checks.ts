@@ -25,6 +25,31 @@ export function promiseWarnings(text: string): string[] {
   return [...words].map((w) => `"${w}" reads as a promise. Confirm the company has agreed to it.`);
 }
 
+const CLAIMS =
+  /\b(certified|certifications?|accredit\w+|ISO[\s-]?\d{4,5}|award[\s-]winning|(?:our|past|previous|other) (?:clients|customers)|we(?:'ve| have)(?: successfully)? (?:helped|worked with|delivered|built)|track record|years of experience)\b/gi;
+
+/** Review: something said about us that nobody gave the AI, such as a certificate or past clients. */
+export function claimWarnings(text: string, intake: string): string[] {
+  const known = intake.toLowerCase();
+  const claims = new Set([...text.matchAll(CLAIMS)].map((m) => m[0]).filter((c) => !known.includes(c.toLowerCase())));
+  return [...claims].map((c) => `"${c}" is a claim the intake doesn't mention. Check it is true.`);
+}
+
+const TITLES = new Set(["mr", "mrs", "ms", "miss", "dr", "prof", "chief", "engr", "sir", "alhaji", "pastor"]);
+
+/** The old client name, or old first name, still written in the text after it was corrected. */
+export function staleNames(text: string, former: string[], current: string): string[] {
+  // The current name is removed first, so a small spelling fix doesn't match inside it.
+  const rest = current ? text.split(current).join(" ") : text;
+  const has = (name: string) => new RegExp(`(?<![\\p{L}\\p{M}])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{M}])`, "u").test(rest);
+  const now = new Set(current.split(/\s+/));
+  const names = former.flatMap((full) => {
+    const first = full.split(/\s+/).find((w) => !TITLES.has(w.toLowerCase().replace(/\.$/, "")));
+    return first && first.length > 2 && full.includes(" ") && !TITLES.has(full.split(/\s+/)[0].toLowerCase().replace(/\.$/, "")) ? [full, first] : [full];
+  });
+  return [...new Set(names)].filter((n) => !now.has(n) && has(n));
+}
+
 /** Block: why this section is unfinished, or null. Proper gap markers are reported separately. */
 export function placeholderProblem(key: SectionKey, content: string): string | null {
   const text = content.replace(GAP_MARKER, " ");
@@ -62,7 +87,8 @@ export function reviewWarnings(section: Pick<Section, "content" | "source">, p: 
       : unsupportedFigures(text, { intake: p.intake, supporting_material: p.supporting_material ?? null }).map(
           (f) => `"${f}" doesn't match anything in the intake. Check it is correct.`,
         );
-  return [...figures, ...promiseWarnings(text)];
+  const claims = section.source === "ai" ? claimWarnings(text, Object.values(p.intake).filter(Boolean).join("\n")) : [];
+  return [...figures, ...claims, ...promiseWarnings(text)];
 }
 
 /** Warnings nobody has confirmed yet. A confirmation covers only what was shown at the time. */

@@ -408,7 +408,9 @@ export async function updateRecipient(id: string, body: Record<string, unknown>,
   const run = await Run.start(store, p.id, "update_recipient", user.email);
   const changed = name !== p.intake.client_name || email !== p.intake.client_email;
   const confirmed = body.confirm_email === true ? email : p.confirmed_email;
-  const saved = await store.updateProposal(p.id, p.version, { intake, confirmed_email: confirmed, ...(changed ? contentChangePatch(p) : {}) });
+  const old = p.intake.client_name;
+  const former_client_names = [...new Set([...(p.former_client_names ?? []), ...(old && old !== name ? [old] : [])])].filter((n) => n !== name);
+  const saved = await store.updateProposal(p.id, p.version, { intake, confirmed_email: confirmed, former_client_names, ...(changed ? contentChangePatch(p) : {}) });
   if (!saved) throw await run.fail(conflict());
   await run.succeed(body.confirm_email === true ? `Client name/email saved; ${user.name} confirmed the address ${email} is correct` : "Client name/email updated");
   return saved;

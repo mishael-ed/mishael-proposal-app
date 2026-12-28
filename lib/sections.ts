@@ -1,7 +1,7 @@
 // Proposal structure (adapted from assets/proposal-template.md) and the deterministic parts of it.
 // Pure: safe to import from client components.
 import { suggestEmail } from "./email-hint";
-import { isFiller, placeholderProblem, unconfirmed } from "./checks";
+import { isFiller, placeholderProblem, staleNames, unconfirmed } from "./checks";
 import { FIELD_LABELS, hasMarkup, NAME_FIELDS, todayInLagos } from "./intake";
 import { pricingProblem } from "./money";
 import { timelineProblem } from "./timeline";
@@ -136,6 +136,7 @@ export interface BlockingIssue {
 export function blockingIssues(p: Pick<Proposal, "intake" | "sections"> & {
   supporting_material?: string | null;
   confirmed_email?: string | null;
+  former_client_names?: string[];
   open_questions?: string[];
   question_answers?: Proposal["question_answers"];
 }): BlockingIssue[] {
@@ -172,6 +173,9 @@ export function blockingIssues(p: Pick<Proposal, "intake" | "sections"> & {
     for (const g of findGaps(s.content)) issues.push({ section: s.key, message: `${s.title} needs input: ${g}` });
     const pending = unconfirmed(s, p).length;
     if (pending) issues.push({ section: s.key, message: `${s.title} has ${pending} item(s) to check.` });
+    for (const name of staleNames(s.content, p.former_client_names ?? [], p.intake.client_name ?? "")) {
+      issues.push({ section: s.key, message: `${s.title} still says "${name}", the old client name.` });
+    }
     if (s.content.includes("{{")) issues.push({ section: s.key, message: `${s.title} contains an unfilled template placeholder.` });
   }
   return issues;

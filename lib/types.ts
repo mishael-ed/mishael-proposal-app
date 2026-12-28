@@ -149,6 +149,8 @@ export interface Proposal {
   send_attempt?: number;
   /** A recipient address that looked like a typo and was confirmed as correct. */
   confirmed_email?: string | null;
+  /** Earlier spellings of the client name, so the old one can't stay in the text. */
+  former_client_names?: string[];
   history?: KeptVersion[];
   /** The client link was turned off. */
   revoked?: { at: string; by: string; reason: string } | null;

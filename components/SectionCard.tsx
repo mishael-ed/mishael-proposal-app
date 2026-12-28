@@ -85,6 +85,7 @@ export function SectionCard({
             busy={busy === `regen:${section.key}`}
             disabled={!!busy}
             onClick={async () => {
+              if (section.edited_by_human && !window.confirm("This section was edited by hand. Regenerating replaces your wording. Undo brings it back. Continue?")) return;
               if (await onRegenerate(instruction)) {
                 setRegenOpen(false);
                 setInstruction("");
