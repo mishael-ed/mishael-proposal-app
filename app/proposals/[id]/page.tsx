@@ -16,7 +16,7 @@ import { api, fmtTime, STATUS_LABEL, type ApiError } from "@/lib/client";
 import { renderClientEmail } from "@/lib/email-template";
 import { suggestEmail } from "@/lib/email-hint";
 import { blockingIssues, formatCallDate, proposalTitle } from "@/lib/sections";
-import type { Proposal, ProposalEvent, Role, SectionKey } from "@/lib/types";
+import { DELETABLE, type Proposal, type ProposalEvent, type Role, type SectionKey } from "@/lib/types";
 
 interface Loaded {
   proposal: Proposal;
@@ -230,6 +230,7 @@ function ProposalPage() {
             />
           )}
           <History versions={p.history ?? []} />
+          {user.role === "salesperson" && DELETABLE.includes(p.status) && <DeleteDraft p={p} />}
 
           {(p.open_questions.length > 0 || p.material_notes.length > 0 || p.supporting_material) && (
             <Card title="AI notes">
@@ -565,6 +566,51 @@ function ApproverPanel({ p, busy, act }: { p: Proposal; busy: string | null; act
           Request changes
         </Button>
       </div>
+    </Card>
+  );
+}
+
+/** Deleting is two steps in the page itself: ask, then confirm. */
+function DeleteDraft({ p }: { p: Proposal }) {
+  const router = useRouter();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+  const remove = async () => {
+    setBusy(true);
+    setError(null);
+    const r = await api<{ deleted: boolean }>(`/api/proposals/${p.id}`, { method: "DELETE", body: { expected_version: p.version } });
+    setBusy(false);
+    if (!r.ok) return setError(r.error);
+    router.push("/");
+  };
+  return (
+    <Card title="Delete this proposal">
+      {!asking ? (
+        <>
+          <p className="mb-2 text-xs text-stone-500">Not needed any more? It is removed from the proposal log for everyone. It has not been sent to the client.</p>
+          <Button variant="secondary" className="!border-red-300 !text-red-700 hover:!bg-red-50" onClick={() => setAsking(true)}>
+            Delete this proposal
+          </Button>
+        </>
+      ) : (
+        <div className="anim-fade-up">
+          <p className="mb-3 text-sm font-medium text-red-800">Delete &ldquo;{proposalTitle(p.intake)}&rdquo;? This can&apos;t be undone from the app.</p>
+          {error && (
+            <div className="mb-3">
+              <ErrorBox error={error} title="Couldn't delete it" />
+            </div>
+          )}
+          <div className="flex gap-2">
+            <Button variant="danger" busy={busy} onClick={remove}>
+              Yes, delete it
+            </Button>
+            <Button variant="ghost" disabled={busy} onClick={() => setAsking(false)}>
+              Keep it
+            </Button>
+          </div>
+        </div>
+      )}
     </Card>
   );
 }

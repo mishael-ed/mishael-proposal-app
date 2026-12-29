@@ -7,7 +7,7 @@ import { Card, ErrorBox, inputCls } from "@/components/ui";
 import { useUser } from "@/components/useUser";
 import { api, fmtTime, STATUS_LABEL, type ApiError } from "@/lib/client";
 import { filterRows, statusCounts, waitingDays } from "@/lib/log";
-import type { Proposal, ProposalStatus } from "@/lib/types";
+import { DELETABLE, type Proposal, type ProposalStatus } from "@/lib/types";
 
 /** The central log: every proposal, who owns it, where it is, and who approved it. */
 export default function ProposalLog() {
@@ -29,6 +29,14 @@ export default function ProposalLog() {
     if ((e.target as HTMLElement).closest("a") || window.getSelection()?.toString()) return;
     if (e.ctrlKey || e.metaKey) window.open(`/proposals/${id}`, "_blank");
     else router.push(`/proposals/${id}`);
+  };
+
+  const remove = async (p: Proposal) => {
+    if (!window.confirm(`Delete the draft for ${p.intake.company_name ?? "this client"}? It is removed for everyone and can't be undone from the app.`)) return;
+    const r = await api<{ deleted: boolean }>(`/api/proposals/${p.id}`, { method: "DELETE", body: { expected_version: p.version } });
+    if (!r.ok) return setError(r.error);
+    setError(null);
+    setProposals((all) => (all ?? []).filter((x) => x.id !== p.id));
   };
 
   useEffect(() => {
@@ -152,6 +160,7 @@ export default function ProposalLog() {
                 <th className="px-4 py-2">Status</th>
                 <th className="px-4 py-2">Approved by</th>
                 <th className="px-4 py-2">Updated</th>
+                <th className="px-4 py-2"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
@@ -178,6 +187,15 @@ export default function ProposalLog() {
                   </td>
                   <td className="px-4 py-2">{p.approval?.approved_by ?? <span className="text-stone-400">-</span>}</td>
                   <td className="px-4 py-2 text-stone-500">{fmtTime(p.updated_at)}</td>
+                  <td className="px-2 py-2 text-right">
+                    {user?.role === "salesperson" && DELETABLE.includes(p.status) && (
+                      <button type="button" onClick={() => remove(p)} aria-label={`Delete the draft for ${p.intake.company_name}`} title="Delete this draft" className="rounded-md p-1.5 text-stone-400 hover:bg-red-50 hover:text-red-700">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3" />
+                        </svg>
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

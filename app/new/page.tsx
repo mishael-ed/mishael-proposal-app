@@ -99,9 +99,12 @@ export default function NewProposal() {
     go("choose");
   };
 
-  const submit = async (e: FormEvent) => {
+  // Pressing Enter only moves to the next step. A proposal is only started by clicking Generate.
+  const onFormSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (step < 2) return go("form", step + 1);
+    if (step < 2) go("form", step + 1);
+  };
+  const generate = async () => {
     setBusy(true);
     setError(null);
     const r = await api<{ proposal: Proposal; existing: boolean }>("/api/proposals", {
@@ -186,7 +189,7 @@ export default function NewProposal() {
 
   return (
     <AppShell>
-      <form onSubmit={submit} className="mx-auto max-w-3xl">
+      <form onSubmit={onFormSubmit} className="mx-auto max-w-3xl">
         {screen === "choose" && (
           <div key="choose" className={anim}>
             <h1 className="text-2xl font-semibold tracking-tight">New proposal</h1>
@@ -367,11 +370,11 @@ export default function NewProposal() {
                 ← Back
               </Button>
               {step < 2 ? (
-                <Button type="button" onClick={() => go("form", step + 1)}>
+                <Button key="next" type="button" onClick={() => go("form", step + 1)}>
                   Next →
                 </Button>
               ) : (
-                <Button type="submit" busy={busy} className="px-5 py-2.5">
+                <Button key="generate" type="button" onClick={generate} busy={busy} className="px-5 py-2.5">
                   {busy ? "Claude is drafting… (up to a minute)" : "Generate draft proposal"}
                 </Button>
               )}

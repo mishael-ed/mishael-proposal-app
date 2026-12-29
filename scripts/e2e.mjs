@@ -340,6 +340,30 @@ as(SALES);
 r = await call("POST", `/api/proposals/${fresh.id}/send`, { ...ver(r.json.proposal), confirm_repeat: false });
 check("repeat: different work for the same client sends without a warning", r.status === 200, r.json?.error?.code ?? r.status);
 
+// ---- deleting a proposal that was never sent
+const delIntake = intake({ company_name: `Delete ${tag}` });
+let del = (await call("POST", "/api/proposals", { intake: delIntake })).json.proposal;
+as(MANAGER);
+r = await call("DELETE", `/api/proposals/${del.id}`, ver(del));
+check("delete: a manager can't", r.status === 403);
+as(SALES);
+r = await call("DELETE", `/api/proposals/${del.id}`, {});
+check("delete: a request without the version is refused", r.status === 422 && r.json.error.code === "version_required");
+r = await call("DELETE", `/api/proposals/${del.id}`, { expected_version: del.version - 1 });
+check("delete: a stale page can't delete", r.status === 409);
+r = await call("DELETE", `/api/proposals/${del.id}`, ver(del));
+check("delete: a draft is deleted", r.status === 200 && r.json.deleted === true, r.status);
+check("delete: it is gone for the salesperson and the manager", (await call("GET", `/api/proposals/${del.id}`)).status === 404 && !(await call("GET", "/api/proposals")).json.proposals.some((x) => x.id === del.id));
+as(MANAGER);
+check("delete: ...and the manager no longer sees it", (await call("GET", `/api/proposals/${del.id}`)).status === 404 && !(await call("GET", "/api/proposals")).json.proposals.some((x) => x.id === del.id));
+as(SALES);
+r = await call("POST", "/api/proposals", { intake: delIntake });
+check("delete: the same intake can be started again", r.status === 201 && r.json.existing === false && r.json.proposal.id !== del.id, `${r.status} ${r.json?.existing}`);
+check("delete: a sent proposal can't be deleted", (await call("DELETE", `/api/proposals/${repeat.id}`, { expected_version: (await reload(repeat)).version })).status === 409);
+let waiting = (await call("POST", "/api/proposals", { intake: intake({ company_name: `Delete waiting ${tag}` }) })).json.proposal;
+waiting = (await call("POST", `/api/proposals/${waiting.id}/submit`, ver(waiting))).json.proposal;
+check("delete: one waiting for the manager can't be deleted", (await call("DELETE", `/api/proposals/${waiting.id}`, ver(waiting))).status === 409);
+
 // ---- a stale page can't skip the check by leaving the version out
 let v = await approvedProposal("Versionless");
 r = await call("POST", `/api/proposals/${v.id}/send`, {});

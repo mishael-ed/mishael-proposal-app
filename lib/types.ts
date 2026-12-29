@@ -156,6 +156,8 @@ export interface Proposal {
   revision_of?: string;
   /** The client link was turned off. */
   revoked?: { at: string; by: string; reason: string } | null;
+  /** Deleted by its salesperson before it was ever sent. Hidden everywhere; the row and its activity stay for the record. */
+  deleted?: { at: string; by: string } | null;
   last_error: LastError | null;
 }
 
@@ -185,3 +187,6 @@ export interface ApiErrorBody {
     detail?: string;
   };
 }
+
+/** Never sent, so the salesperson may delete them. Sent proposals stay as the record. */
+export const DELETABLE: ProposalStatus[] = ["draft", "changes_requested", "generation_failed"];

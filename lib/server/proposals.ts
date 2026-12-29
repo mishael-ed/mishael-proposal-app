@@ -11,7 +11,7 @@ import {
   proposalTitle,
   type AiSectionKey,
 } from "../sections";
-import { CLIENT_VISIBLE, type IntakeKey, type KeptVersion, type QuestionAnswer, type Proposal, type ProposalStatus, type Section, type SectionKey, type User } from "../types";
+import { CLIENT_VISIBLE, DELETABLE, type IntakeKey, type KeptVersion, type QuestionAnswer, type Proposal, type ProposalStatus, type Section, type SectionKey, type User } from "../types";
 import { extractFromTranscript, generateSections, regenerateSection, updateSections } from "./ai";
 import { parseTranscript, verifyCandidates } from "../transcript";
 import { isStale, MAX_SECTION_CHARS } from "../limits";
@@ -32,7 +32,7 @@ const EDITABLE: ProposalStatus[] = ["draft", "changes_requested", "pending_appro
 
 async function load(store: Store, id: string): Promise<Proposal> {
   const p = await store.getProposal(id);
-  if (!p) throw new AppError("not_found", "That proposal doesn't exist.", 404);
+  if (!p || p.deleted) throw new AppError("not_found", "That proposal doesn't exist.", 404);
   return p;
 }
 
@@ -813,6 +813,29 @@ export async function revokeLink(id: string, body: Record<string, unknown>, user
   return saved;
 }
 
+/** Proposals that were never sent can be deleted by the salesperson who made them. Sent ones are the record of what a client received. */
+export async function deleteProposal(id: string, body: Record<string, unknown>, user: User) {
+  requireSalesperson(user);
+  const store = getStore();
+  const p = await loadFor(store, id, user);
+  if (!DELETABLE.includes(p.status)) {
+    throw new AppError(
+      "bad_state",
+      p.status === "sent" || p.status === "exported"
+        ? "This proposal has been sent, so it stays as the record of what the client received."
+        : "Only a draft that hasn't been submitted can be deleted. Wait for the manager's decision, or ask them to request changes.",
+      409,
+    );
+  }
+  checkVersion(p, body.expected_version);
+  const run = await Run.start(store, p.id, "delete_draft", user.email);
+  // The same intake can then be started again. The row and its activity log are kept.
+  const saved = await store.updateProposal(p.id, p.version, { deleted: { at: new Date().toISOString(), by: user.name }, fingerprint: `deleted-${p.id}` });
+  if (!saved) throw await run.fail(conflict());
+  await run.succeed(`${user.name} deleted the draft "${proposalTitle(p.intake)}"`);
+  return { deleted: true };
+}
+
 export async function getProposalWithEvents(id: string, user: User) {
   const store = getStore();
   let p = await loadFor(store, id, user);
@@ -829,5 +852,5 @@ export async function getProposalFor(id: string, user: User) {
 }
 
 export async function listProposals(user: User) {
-  return (await getStore().listProposals()).filter((p) => canSee(user, p));
+  return (await getStore().listProposals()).filter((p) => !p.deleted && canSee(user, p));
 }
