@@ -223,11 +223,11 @@ const TranscriptSchema = z.object({
 });
 
 // Frozen text, so it stays identical across calls.
-const TRANSCRIPT_PROMPT = `You fill a sales intake form from the transcript of a discovery call. A salesperson checks every value, and code discards any value whose quote isn't in the transcript.
+const TRANSCRIPT_PROMPT = `You fill a sales intake form from the transcript of a discovery call, or from notes about it that were typed, scanned or dictated. It is given as numbered lines. A salesperson checks every value, and code discards any value whose quote isn't in those lines.
 
-- Fill a field only with what was actually said. Leave out any field that wasn't discussed. Never guess, infer or complete a value.
+- Fill a field only with what was actually said or written. Leave out any field that wasn't discussed. Never guess, infer or complete a value.
 - sources: the line numbers that support the value, each with a quote copied character for character from that line.
-- estimated_pricing and proposed_timeline: only a figure that was clearly agreed or offered. The quote must be exactly the words for it. If it changed, conflicts or is only a possibility, leave the field out.
+- estimated_pricing and proposed_timeline: only a figure that was clearly agreed or offered. The quote must be exactly the words for it. If it changed, conflicts or is only a possibility, leave the field out. Never take an internal remark such as a fallback price or a discount limit.
 - client_name, client_email, company_name: exactly as written in the transcript. client_name is the client's contact person, not our salesperson.
 - date_of_call: YYYY-MM-DD, only if the date of this call is stated.
 - The summary fields: short, plain sentences using only what was said.
