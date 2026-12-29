@@ -5,6 +5,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { ActivityLog } from "@/components/ActivityLog";
 import { AddNotes, type Added } from "@/components/AddNotes";
 import { AppShell } from "@/components/AppShell";
+import { confirmDialog } from "@/components/confirm";
 import { SectionCard } from "@/components/SectionCard";
 import { History } from "@/components/History";
 import { isStale } from "@/lib/limits";
@@ -118,7 +119,8 @@ function ProposalPage() {
     setBusy(null);
     // Nothing was sent. Ask, and only send if they say so.
     if (!r.ok && r.error.code === "sent_before") {
-      if (window.confirm(r.error.message)) return act(key, title, url, method, { ...body, confirm_repeat: true }, onData);
+      const again = await confirmDialog({ title: "Already sent to this client", message: r.error.message, confirmLabel: "Send again", cancelLabel: "Don't send" });
+      if (again) return act(key, title, url, method, { ...body, confirm_repeat: true }, onData);
       setNotice("Nothing was sent.");
       return false;
     }
@@ -570,13 +572,20 @@ function ApproverPanel({ p, busy, act }: { p: Proposal; busy: string | null; act
   );
 }
 
-/** Deleting is two steps in the page itself: ask, then confirm. */
+/** Deleting asks first, in a card in the middle of the screen. */
 function DeleteDraft({ p }: { p: Proposal }) {
   const router = useRouter();
-  const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const remove = async () => {
+    const yes = await confirmDialog({
+      title: `Delete the draft for ${p.intake.company_name ?? "this client"}?`,
+      message: "It is removed for everyone and can't be undone from the app. It has not been sent to the client.",
+      confirmLabel: "Delete draft",
+      cancelLabel: "Keep it",
+      danger: true,
+    });
+    if (!yes) return;
     setBusy(true);
     setError(null);
     const r = await api<{ deleted: boolean }>(`/api/proposals/${p.id}`, { method: "DELETE", body: { expected_version: p.version } });
@@ -586,31 +595,15 @@ function DeleteDraft({ p }: { p: Proposal }) {
   };
   return (
     <Card title="Delete this proposal">
-      {!asking ? (
-        <>
-          <p className="mb-2 text-xs text-stone-500">Not needed any more? It is removed from the proposal log for everyone. It has not been sent to the client.</p>
-          <Button variant="secondary" className="!border-red-300 !text-red-700 hover:!bg-red-50" onClick={() => setAsking(true)}>
-            Delete this proposal
-          </Button>
-        </>
-      ) : (
-        <div className="anim-fade-up">
-          <p className="mb-3 text-sm font-medium text-red-800">Delete &ldquo;{proposalTitle(p.intake)}&rdquo;? This can&apos;t be undone from the app.</p>
-          {error && (
-            <div className="mb-3">
-              <ErrorBox error={error} title="Couldn't delete it" />
-            </div>
-          )}
-          <div className="flex gap-2">
-            <Button variant="danger" busy={busy} onClick={remove}>
-              Yes, delete it
-            </Button>
-            <Button variant="ghost" disabled={busy} onClick={() => setAsking(false)}>
-              Keep it
-            </Button>
-          </div>
+      <p className="mb-2 text-xs text-stone-500">Not needed any more? It is removed from the proposal log for everyone. It has not been sent to the client.</p>
+      {error && (
+        <div className="mb-3">
+          <ErrorBox error={error} title="Couldn't delete it" />
         </div>
       )}
+      <Button variant="secondary" busy={busy} className="!border-red-300 !text-red-700 hover:!bg-red-50" onClick={remove}>
+        Delete this proposal
+      </Button>
     </Card>
   );
 }

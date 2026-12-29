@@ -32,6 +32,12 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
 .anim-slide-right { animation: slide-right 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .anim-step-forward { animation: step-forward 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .anim-step-back { animation: step-back 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(14px) scale(0.95); } to { opacity: 1; transform: none; } }
+@keyframes dialog-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(8px) scale(0.97); } }
+@keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
+.anim-dialog-in { animation: dialog-in 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
+.anim-dialog-out { animation: dialog-out 0.14s ease-in both; }
+.anim-fade-out { animation: fade-out 0.14s ease-in both; }
 .anim-glow { animation: glow 0.9s ease-out 1; }
 
 /* Everything clickable gives a little: it dips when pressed, and buttons lift a touch on hover. */

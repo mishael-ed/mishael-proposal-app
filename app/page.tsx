@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type MouseEvent } from "react";
 import { AppShell } from "@/components/AppShell";
+import { confirmDialog } from "@/components/confirm";
 import { Card, ErrorBox, inputCls } from "@/components/ui";
 import { useUser } from "@/components/useUser";
 import { api, fmtTime, STATUS_LABEL, type ApiError } from "@/lib/client";
@@ -32,7 +33,14 @@ export default function ProposalLog() {
   };
 
   const remove = async (p: Proposal) => {
-    if (!window.confirm(`Delete the draft for ${p.intake.company_name ?? "this client"}? It is removed for everyone and can't be undone from the app.`)) return;
+    const yes = await confirmDialog({
+      title: `Delete the draft for ${p.intake.company_name ?? "this client"}?`,
+      message: "It is removed for everyone and can't be undone from the app. It has not been sent to the client.",
+      confirmLabel: "Delete draft",
+      cancelLabel: "Keep it",
+      danger: true,
+    });
+    if (!yes) return;
     const r = await api<{ deleted: boolean }>(`/api/proposals/${p.id}`, { method: "DELETE", body: { expected_version: p.version } });
     if (!r.ok) return setError(r.error);
     setError(null);
@@ -189,7 +197,10 @@ export default function ProposalLog() {
                   <td className="px-4 py-2 text-stone-500">{fmtTime(p.updated_at)}</td>
                   <td className="px-2 py-2 text-right">
                     {user?.role === "salesperson" && DELETABLE.includes(p.status) && (
-                      <button type="button" onClick={() => remove(p)} aria-label={`Delete the draft for ${p.intake.company_name}`} title="Delete this draft" className="rounded-md p-1.5 text-stone-400 hover:bg-red-50 hover:text-red-700">
+                      <button type="button" onClick={(e) => {
+                          e.stopPropagation();
+                          void remove(p);
+                        }} aria-label={`Delete the draft for ${p.intake.company_name}`} title="Delete this draft" className="rounded-md p-1.5 text-stone-400 hover:bg-red-50 hover:text-red-700">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3" />
                         </svg>

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { markdownToHtml } from "@/lib/markdown";
 import { findGaps } from "@/lib/sections";
 import type { Section } from "@/lib/types";
+import { confirmDialog } from "./confirm";
 import { Button, inputCls } from "./ui";
 
 const SOURCE_BADGE: Record<Section["source"], { label: string; cls: string; tip: string }> = {
@@ -85,7 +86,16 @@ export function SectionCard({
             busy={busy === `regen:${section.key}`}
             disabled={!!busy}
             onClick={async () => {
-              if (section.edited_by_human && !window.confirm("This section was edited by hand. Regenerating replaces your wording. Undo brings it back. Continue?")) return;
+              if (
+                section.edited_by_human &&
+                !(await confirmDialog({
+                  title: "Replace your wording?",
+                  message: "This section was edited by hand. Regenerating replaces your wording. Undo brings it back.",
+                  confirmLabel: "Regenerate",
+                  cancelLabel: "Keep my wording",
+                }))
+              )
+                return;
               if (await onRegenerate(instruction)) {
                 setRegenOpen(false);
                 setInstruction("");
