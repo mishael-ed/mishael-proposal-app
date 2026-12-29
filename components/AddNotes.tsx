@@ -9,7 +9,7 @@ import { VoiceNote } from "./VoiceNote";
 
 export interface Added {
   changed: string[];
-  filled: { field: IntakeKey; value: string }[];
+  filled: { field: IntakeKey; value: string; was: string | null }[];
   skipped: { field: IntakeKey; reason: string }[];
 }
 
@@ -62,7 +62,7 @@ export function AddNotes({ current, busy, disabled, onAdd }: { current: string |
             <ul className="mt-1 list-disc pl-4">
               {result.filled.map((f) => (
                 <li key={f.field}>
-                  {FIELD_LABELS[f.field]}: “{f.value}”
+                  {FIELD_LABELS[f.field]}: “{f.value}”{f.was && <span className="text-stone-500"> (was “{f.was}”)</span>}
                 </li>
               ))}
               {result.changed.length > 0 && <li>Sections changed: {result.changed.join(", ")}</li>}

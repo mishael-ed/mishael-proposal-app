@@ -381,7 +381,7 @@ export async function addMaterial(id: string, body: Record<string, unknown>, use
   try {
     run.at("ai");
     maybeDrill(drill, "ai");
-    const { filled, skipped } = await findDetails(store, run.id, p, material);
+    const { filled, skipped } = await findDetails(store, run.id, p, material, added!);
     const intake = { ...p.intake };
     for (const f of filled) intake[f.field] = f.value;
     // The AI writes from the completed intake, so it sees what was just filled in.
@@ -405,14 +405,19 @@ export async function addMaterial(id: string, body: Record<string, unknown>, use
       changed.push(s.title);
       return { ...s, content, previous_content: s.content, edited_by_human: false, warnings: reviewWarnings({ content, source: "ai" }, withNotes), warnings_acknowledged: false, updated_at: now };
     });
-    const price = notesPriceQuestion(material, p.intake.estimated_pricing);
+    // Older amounts don't matter once the newest one is in. Ask only if the new text quotes
+    // an amount that wasn't taken as the price.
+    const price = filled.some((f) => f.field === "estimated_pricing") ? null : notesPriceQuestion(added!, p.intake.estimated_pricing);
     // Answered questions are history. The unanswered ones are replaced, so those the new
     // information settles go away instead of piling up.
     const answered = p.open_questions.filter((q) => p.question_answers?.[q]);
     const questions = [...new Set([...answered, ...(price ? [price] : []), ...out.open_questions.map((q) => q.trim()).filter(Boolean)])].slice(0, 30);
     // Approval covers the exact text, and a new question holds back anything waiting.
     const holds = changed.length > 0 || filled.length > 0 || questions.some((q) => !p.open_questions.includes(q));
+    const oldName = filled.find((f) => f.field === "client_name")?.was;
     const saved = await store.updateProposal(p.id, p.version, {
+      // So the old name can't stay in the text.
+      ...(oldName ? { former_client_names: [...new Set([...(p.former_client_names ?? []), oldName])].filter((n) => n !== intake.client_name) } : {}),
       intake,
       supporting_material: material,
       sections,
@@ -421,7 +426,7 @@ export async function addMaterial(id: string, body: Record<string, unknown>, use
       ...(holds ? contentChangePatch(p) : {}),
     });
     if (!saved) throw conflict();
-    const what = [...filled.map((f) => `${FIELD_LABELS[f.field]} set to "${f.value}"`), ...(changed.length ? [`updated ${changed.join(", ")}`] : [])];
+    const what = [...filled.map((f) => `${FIELD_LABELS[f.field]} ${f.was ? `changed from "${f.was}" to` : "set to"} "${f.value}"`), ...(changed.length ? [`updated ${changed.join(", ")}`] : [])];
     await run.succeed(what.length ? `New information added; ${what.join("; ")}` : "New information added; no section needed changing");
     return { proposal: saved, changed, filled, skipped };
   } catch (e) {
@@ -431,29 +436,42 @@ export async function addMaterial(id: string, body: Record<string, unknown>, use
   }
 }
 
-/** Intake fields that can be completed later from new information. */
+/** Intake fields that new information can set. */
 const FILLABLE: IntakeKey[] = ["client_name", "client_email", "date_of_call", "goals_and_objectives", "recommended_services", "proposed_timeline", "estimated_pricing"];
+/** Facts with one right answer, where the newest one replaces the old. The prose fields are only filled when empty. */
+const NEWEST_WINS: IntakeKey[] = ["client_name", "client_email", "date_of_call", "proposed_timeline", "estimated_pricing"];
 
 /**
- * Empty fields that the added information answers. Each value is traced to a line of that
- * information and passes the same checks as the intake form. A field with a value is never
- * overwritten, and the original supporting material isn't read (it can quote other clients).
+ * What the added information says about the intake fields. The text just added comes first and
+ * can replace a value; notes added earlier only fill what is still empty. Each value is traced to
+ * a line and passes the same checks as the intake form. The original supporting material isn't
+ * read, because it can quote other clients.
  */
-async function findDetails(store: Store, runId: string, p: Proposal, material: string) {
-  const filled: { field: IntakeKey; value: string }[] = [];
+async function findDetails(store: Store, runId: string, p: Proposal, material: string, added: string) {
+  const filled: { field: IntakeKey; value: string; was: string | null }[] = [];
   const skipped: { field: IntakeKey; reason: string }[] = [];
-  const missing = FILLABLE.filter((k) => !p.intake[k]);
-  const since = material.indexOf("--- Added ");
-  const lines = missing.length && since >= 0 ? parseTranscript(material.slice(since)).lines : undefined;
-  if (!lines) return { filled, skipped };
 
-  const { suggestions, rejected } = verifyCandidates(lines, await extractFromTranscript(store, { runId }, lines));
-  for (const s of suggestions.filter((x) => missing.includes(x.field))) {
-    const checked = validateIntake({ ...p.intake, [s.field]: s.value });
-    if (checked.errors[s.field]) skipped.push({ field: s.field, reason: checked.errors[s.field] });
-    else if (checked.intake[s.field]) filled.push({ field: s.field, value: checked.intake[s.field]! });
+  const read = async (text: string, fields: IntakeKey[]) => {
+    const lines = fields.length ? parseTranscript(text).lines : undefined;
+    if (!lines) return;
+    const { suggestions, rejected } = verifyCandidates(lines, await extractFromTranscript(store, { runId }, lines));
+    for (const s of suggestions.filter((x) => fields.includes(x.field))) {
+      const was = p.intake[s.field];
+      const checked = validateIntake({ ...p.intake, [s.field]: s.value });
+      const value = checked.intake[s.field];
+      if (checked.errors[s.field]) skipped.push({ field: s.field, reason: checked.errors[s.field] });
+      else if (value && value.toLowerCase() !== was?.toLowerCase()) filled.push({ field: s.field, value, was });
+    }
+    for (const r of rejected) if ((fields as string[]).includes(r.field)) skipped.push({ field: r.field as IntakeKey, reason: r.reason });
+  };
+
+  await read(added, FILLABLE.filter((k) => !p.intake[k] || NEWEST_WINS.includes(k)));
+  const since = material.indexOf("--- Added ");
+  const notes = since >= 0 ? material.slice(since) : "";
+  // Only worth a second look if there are notes from before this addition.
+  if (notes.replace(/--- Added [^\n]*---/g, "").trim() !== added.trim()) {
+    await read(notes, FILLABLE.filter((k) => !p.intake[k] && !filled.some((f) => f.field === k)));
   }
-  for (const r of rejected) if ((missing as string[]).includes(r.field)) skipped.push({ field: r.field as IntakeKey, reason: r.reason });
   return { filled, skipped };
 }
 

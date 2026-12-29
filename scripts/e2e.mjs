@@ -160,7 +160,7 @@ const dated = await call("PATCH", `/api/proposals/${undated.id}/terms`, { date_o
 check("date: a missing date of call can be filled in afterwards", dated.status === 200 && dated.json.proposal.intake.date_of_call === "2026-12-20" && JSON.stringify(dated.json.proposal.sections) === JSON.stringify(undated.sections), `HTTP ${dated.status}`);
 check("date: a future date is refused", (await call("PATCH", `/api/proposals/${undated.id}/terms`, { date_of_call: "2030-01-01", ...ver(dated.json.proposal) })).status === 422);
 r = await add("On the phone we said $9,999.", again.json.proposal);
-check("update: a different price becomes a question", r.status === 200 && r.json.proposal.open_questions.some((q) => /9,999/.test(q)));
+check("update: an amount that isn't clearly the new price is asked about", r.status === 200 && r.json.proposal.open_questions.some((q) => /9,999/.test(q)));
 check("update: the price section is untouched", r.json.proposal.sections[5].content === base_.sections[5].content);
 as(MANAGER);
 check("update: a manager can't", (await add("x y z", r.json.proposal)).status === 403);
@@ -173,8 +173,12 @@ const full = r.json?.proposal;
 check("fill: price and timeline go into the fields, word for word", full?.intake.estimated_pricing === "$4,000 fixed fee" && full.intake.proposed_timeline === "6 weeks", `HTTP ${r.status} ${JSON.stringify(r.json?.filled)}`);
 check("fill: their sections are rewritten from the fields, gaps gone", full && full.sections[5].content.includes("$4,000 fixed fee") && full.sections[4].content.includes("6 weeks") && !full.sections.slice(4, 6).some((s) => s.content.includes("NEEDS INPUT")));
 check("fill: what was filled is reported", r.json.filled.length === 2 && r.json.skipped.length === 0);
-r = await call("POST", `/api/proposals/${bare.id}/material`, { text: "Maybe $1,000 fixed fee.", ...ver(full) });
-check("fill: a field that already has a value is never overwritten", r.status === 200 && r.json.proposal.intake.estimated_pricing === "$4,000 fixed fee" && r.json.filled.length === 0 && r.json.proposal.open_questions.some((q) => /1,000/.test(q)));
+r = await call("POST", `/api/proposals/${bare.id}/material`, { text: "Correction: it is $5,000 fixed fee, in 8 weeks.", ...ver(full) });
+const newer = r.json?.proposal;
+check("newest wins: a correction replaces the price and timeline", newer?.intake.estimated_pricing === "$5,000 fixed fee" && newer.intake.proposed_timeline === "8 weeks" && newer.sections[5].content.includes("$5,000") && newer.sections[4].content.includes("8 weeks"), `HTTP ${r.status}`);
+check("newest wins: what it was before is reported, and no question is raised about it", r.json.filled.some((f) => f.value === "$5,000 fixed fee" && f.was === "$4,000 fixed fee") && !newer.open_questions.some((q) => /price field/.test(q)));
+r = await call("POST", `/api/proposals/${bare.id}/material`, { text: "Training is wanted too.", ...ver(newer) });
+check("newest wins: text that says nothing about them leaves them alone", r.status === 200 && r.json.filled.length === 0 && r.json.proposal.intake.estimated_pricing === "$5,000 fixed fee");
 
 // ---- 3. supporting material
 r = await call("POST", "/api/proposals", { intake: intake({ company_name: `Harbor ${tag}` }), supporting_material: "Call notes: they use Shopify; 60% of tickets are order status." });
