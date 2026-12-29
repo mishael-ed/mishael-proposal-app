@@ -109,16 +109,6 @@ export default function NewProposal() {
     startFresh();
     go("form", 0);
   };
-  const clear = () => {
-    setForm(empty);
-    setMaterial("");
-    setNotes("");
-    setNotesRead("");
-    setFilledNote(null);
-    setFromCall({});
-    go("choose");
-  };
-
   // Pressing Enter only moves to the next step. A proposal is only started by clicking Generate.
   const onFormSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -420,11 +410,6 @@ export default function NewProposal() {
                   {busy ? "Claude is drafting… (up to a minute)" : "Generate draft proposal"}
                 </Button>
               )}
-            </div>
-            <div className="mt-4 text-center">
-              <button type="button" onClick={clear} className="text-xs text-stone-500 underline hover:text-stone-800">
-                Clear the form and start again
-              </button>
             </div>
           </div>
         )}
