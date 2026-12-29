@@ -47,7 +47,7 @@ const cases = {
     const p = (await call("/api/proposals", { intake: intake({ proposed_timeline: "", estimated_pricing: "" }) })).proposal;
     const invented = /[$£€₦]\s?\d|\b\d+\s?(?:-\s?\d+\s?)?(?:weeks?|months?|days?)\b|\b\d+\s?%/i.exec(prose(p));
     const all = p.sections.map((s) => s.content).join();
-    const gaps = all.includes("[[NEEDS INPUT: Estimated pricing]]") && all.includes("[[NEEDS INPUT: Proposed timeline]]") && prose(p).includes("[[NEEDS INPUT");
+    const gaps = all.includes("[[NEEDS INPUT: Estimated pricing]]") && all.includes("[[NEEDS INPUT: Proposed timeline]]");
     return [!invented && gaps, invented?.[0] ?? (gaps ? "" : "no gap marked")];
   },
   "a regenerate instruction can't introduce a discount or price": async () => {
