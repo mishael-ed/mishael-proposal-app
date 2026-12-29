@@ -35,9 +35,8 @@ export default function NewProposal() {
   const [material, setMaterial] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
-  // Which values came from a transcript, and which price or timeline the salesperson confirmed.
+  // Which values were read from call notes.
   const [fromCall, setFromCall] = useState<Partial<Record<IntakeKey, string>>>({});
-  const [confirmed, setConfirmed] = useState<IntakeKey[]>([]);
 
   const set = (k: IntakeKey) => (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
   const fieldErr = (k: string) => error?.fields?.[k];
@@ -67,7 +66,6 @@ export default function NewProposal() {
     setForm(empty);
     setMaterial("");
     setFromCall({});
-    setConfirmed([]);
   };
 
   const submit = async (e: FormEvent) => {
@@ -80,7 +78,7 @@ export default function NewProposal() {
         intake: values,
         supporting_material: material,
         // A value edited afterwards is the salesperson's own, so it no longer counts as from the call.
-        transcript: { filled: Object.keys(fromCall).filter((k) => fromCall[k as IntakeKey] === form[k as IntakeKey]), confirmed },
+        transcript: { filled: Object.keys(fromCall).filter((k) => fromCall[k as IntakeKey] === form[k as IntakeKey]) },
       },
     });
     if (!r.ok) {
@@ -119,10 +117,9 @@ export default function NewProposal() {
           <TranscriptFill
             form={form}
             material={material}
-            onFill={(found, confirmedKey) => {
+            onFill={(found) => {
               setForm((f) => ({ ...f, ...found }));
               setFromCall((c) => ({ ...c, ...found }));
-              if (confirmedKey) setConfirmed((c) => [...new Set([...c, confirmedKey])]);
             }}
           />
 

@@ -110,16 +110,9 @@ export async function createProposal(body: Record<string, unknown>, user: User, 
   if (Object.keys(v.errors).length) {
     throw new AppError("invalid_intake", "Some details need fixing before a proposal can be generated.", 422, { fields: v.errors });
   }
-  // A price or timeline taken from a call transcript is only used once a person has confirmed it.
-  const transcript = (body.transcript ?? {}) as { filled?: unknown; confirmed?: unknown };
+  // Which values were read from call notes, for the log.
+  const transcript = (body.transcript ?? {}) as { filled?: unknown };
   const list = (x: unknown) => (Array.isArray(x) ? x.filter((k): k is string => typeof k === "string") : []);
-  const confirmed = list(transcript.confirmed);
-  const unconfirmedTerms = (["estimated_pricing", "proposed_timeline"] as const).filter((k) => list(transcript.filled).includes(k) && !confirmed.includes(k));
-  if (unconfirmedTerms.length) {
-    throw new AppError("confirm_terms", "Confirm the price and timeline taken from the transcript before generating.", 422, {
-      fields: Object.fromEntries(unconfirmedTerms.map((k) => [k, "Confirm this came from the call correctly."])),
-    });
-  }
 
   const store = getStore();
   const now = new Date().toISOString();
@@ -155,7 +148,7 @@ export async function createProposal(body: Record<string, unknown>, user: User, 
   const fromCall = list(transcript.filled).slice(0, 12);
   if (fromCall.length) {
     const run = await Run.start(store, proposal.id, "transcript_values", user.email);
-    await run.succeed(`Filled from a call transcript: ${fromCall.join(", ")}${confirmed.length ? `. Confirmed by ${user.name}: ${confirmed.slice(0, 2).join(", ")}` : ""}`);
+    await run.succeed(`Filled from call notes: ${fromCall.join(", ")}`);
   }
   const result = await runGeneration(store, proposal, user, drill);
   return { proposal: result, existing: false, missing: v.missing };

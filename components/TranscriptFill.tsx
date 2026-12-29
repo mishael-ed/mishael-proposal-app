@@ -9,15 +9,19 @@ import { TextFiles } from "./TextFiles";
 import { Button, Card, ErrorBox, inputCls } from "./ui";
 import { VoiceNote } from "./VoiceNote";
 
+const NEWEST_WINS: IntakeKey[] = ["client_name", "client_email", "date_of_call", "proposed_timeline", "estimated_pricing"];
+
 /**
  * Reads call notes (typed, scanned, spoken or from a file) and offers intake values, each with the line it came from.
- * Ordinary fields are filled if empty; price and timeline wait for a click.
+ * Name, email, date, price and timeline take the newest value; other fields are filled if empty.
  */
-export function TranscriptFill({ form, material, onFill }: { form: Record<IntakeKey, string>; material: string; onFill: (values: Partial<Record<IntakeKey, string>>, confirmed?: IntakeKey) => void }) {
+export function TranscriptFill({ form, material, onFill }: { form: Record<IntakeKey, string>; material: string; onFill: (values: Partial<Record<IntakeKey, string>>) => void }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const [result, setResult] = useState<Suggestion[] | null>(null);
+  // What was in the form before a newer value replaced it.
+  const [was, setWas] = useState<Partial<Record<IntakeKey, string>>>({});
   const [note, setNote] = useState<string | null>(null);
 
   const offer = async (text: string) => {
@@ -29,7 +33,9 @@ export function TranscriptFill({ form, material, onFill }: { form: Record<Intake
     setBusy(false);
     if (!r.ok) return setError(r.error);
     setResult(r.data.suggestions);
-    onFill(Object.fromEntries(r.data.suggestions.filter((s) => !s.needsConfirm && !form[s.field].trim()).map((s) => [s.field, s.value])));
+    const fill = r.data.suggestions.filter((s) => NEWEST_WINS.includes(s.field) || !form[s.field].trim());
+    setWas(Object.fromEntries(fill.filter((s) => form[s.field].trim() && form[s.field] !== s.value).map((s) => [s.field, form[s.field]])));
+    onFill(Object.fromEntries(fill.map((s) => [s.field, s.value])));
   };
 
   // Added to whatever is there, so a photo, a voice note and a file can be combined.
@@ -82,10 +88,10 @@ export function TranscriptFill({ form, material, onFill }: { form: Record<Intake
               ))}
               {s.note && <p className="mt-1 text-xs font-medium text-amber-800">{s.note}</p>}
               {form[s.field] === s.value ? (
-                <p className="mt-1 text-xs font-medium text-emerald-700">In the form</p>
+                <p className="mt-1 text-xs font-medium text-emerald-700">In the form{was[s.field] ? ` (was: ${was[s.field]})` : ""}</p>
               ) : (
-                <Button type="button" variant="secondary" className="mt-2" onClick={() => onFill({ [s.field]: s.value }, s.needsConfirm ? s.field : undefined)}>
-                  {s.needsConfirm ? `Confirm and use this ${s.field === "estimated_pricing" ? "price" : "timeline"}` : "Replace what I typed"}
+                <Button type="button" variant="secondary" className="mt-2" onClick={() => onFill({ [s.field]: s.value })}>
+                  Replace what I typed
                 </Button>
               )}
             </li>

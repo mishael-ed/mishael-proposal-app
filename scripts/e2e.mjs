@@ -438,10 +438,8 @@ const got = Object.fromEntries((r.json.suggestions ?? []).map((s) => [s.field, s
 check("transcript: values come with their source line", r.status === 200 && got.company_name?.sources[0].n === 1 && got.estimated_pricing?.value === "$7,000 fixed fee" && got.estimated_pricing.needsConfirm && !got.client_email);
 check("transcript: an empty file is refused", (await call("POST", "/api/transcript", { text: "  " })).status === 422);
 const callIntake = intake({ company_name: `Harbor Freight ${tag}`, estimated_pricing: "$7,000 fixed fee" });
-r = await call("POST", "/api/proposals", { intake: callIntake, transcript: { filled: ["estimated_pricing"], confirmed: [] } });
-check("transcript: an unconfirmed price is refused", r.status === 422 && !!r.json.error.fields.estimated_pricing);
-r = await call("POST", "/api/proposals", { intake: callIntake, transcript: { filled: ["estimated_pricing"], confirmed: ["estimated_pricing"] } });
-check("transcript: once confirmed it generates, and the confirmation is logged", r.status === 201 && (await call("GET", `/api/proposals/${r.json.proposal.id}`)).json.events.some((e) => /Confirmed by/.test(e.message)));
+r = await call("POST", "/api/proposals", { intake: callIntake, transcript: { filled: ["estimated_pricing"] } });
+check("transcript: it generates with the price from the notes, and the log says so", r.status === 201 && (await call("GET", `/api/proposals/${r.json.proposal.id}`)).json.events.some((e) => /Filled from call notes: estimated_pricing/.test(e.message)));
 
 // ---- open questions from the AI are answered or dismissed with a reason
 let oq = (await call("POST", "/api/proposals", { intake: intake({ company_name: `Asks ${tag}`, goals_and_objectives: "" }) })).json.proposal;
