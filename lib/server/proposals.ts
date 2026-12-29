@@ -681,7 +681,7 @@ export async function send(id: string, body: Record<string, unknown>, user: User
     const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Lagos" }).format(new Date(last.delivery!.delivered_at));
     throw new AppError(
       "sent_before",
-      `This client has been sent a proposal before: ${earlier.length === 1 ? "one" : earlier.length} so far, most recently "${proposalTitle(last.intake)}" on ${date} to ${last.delivery!.to}. Send this one as well?`,
+      `You have sent this client a proposal before. The most recent is "${proposalTitle(last.intake)}", sent on ${date} to ${last.delivery!.to}${earlier.length > 1 ? ` (${earlier.length} earlier ones in total)` : ""}. Send this one as well?`,
       409,
       { step: "email" },
     );
