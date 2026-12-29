@@ -10,6 +10,7 @@ import { History } from "@/components/History";
 import { isStale } from "@/lib/limits";
 import { Questions } from "@/components/Questions";
 import { Button, Card, ErrorBox, Field, inputCls } from "@/components/ui";
+import { DatePicker } from "@/components/DatePicker";
 import { useUser } from "@/components/useUser";
 import { api, fmtTime, STATUS_LABEL, type ApiError } from "@/lib/client";
 import { renderClientEmail } from "@/lib/email-template";
@@ -317,6 +318,12 @@ function NextStep({ p, role, issues, busy, act, appStatus }: { p: Proposal; role
     return (
       <Card title="Next step: review, then submit for approval">
         <Recipient p={p} busy={busy} act={act} />
+        {!p.intake.date_of_call && (
+          <div className="mt-3">
+            <p className="mb-1 text-xs font-semibold text-stone-700">Date of call</p>
+            <DatePicker value="" onChange={(v) => v && act("date", "Couldn't save the date", `/api/proposals/${p.id}/terms`, "PATCH", { date_of_call: v })} />
+          </div>
+        )}
         <div className="mt-4">
           <p className="mb-1 text-xs font-semibold text-stone-700">Ready to submit?</p>
           {issues.length === 0 ? (

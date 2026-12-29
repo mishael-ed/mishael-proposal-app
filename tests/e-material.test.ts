@@ -10,5 +10,7 @@ describe("adding information to an existing draft", () => {
     expect(appendMaterial(null, text, "d").error).toMatch(why);
   });
   it("counts what is already there towards the limit", () => expect(appendMaterial("y".repeat(39_990), "a longer note", "d").error).toMatch(/limit/));
-  it("doesn't add the same thing twice", () => expect(appendMaterial("--- Added d ---\nSame.", "Same.", "d").error).toMatch(/already/));
+  it("doesn't save the same thing twice, but still lets it be applied", () => {
+    expect(appendMaterial("--- Added d ---\nSame.", "Same.", "d")).toEqual({ material: "--- Added d ---\nSame.", added: "Same." });
+  });
 });

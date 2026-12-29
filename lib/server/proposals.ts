@@ -394,9 +394,12 @@ export async function addMaterial(id: string, body: Record<string, unknown>, use
       return { ...s, content, previous_content: s.content, edited_by_human: false, warnings: reviewWarnings({ content, source: "ai" }, withNotes), warnings_acknowledged: false, updated_at: now };
     });
     const price = notesPriceQuestion(material, p.intake.estimated_pricing);
-    const questions = [...new Set([...p.open_questions, ...(price ? [price] : []), ...out.open_questions.map((q) => q.trim()).filter(Boolean)])].slice(0, 30);
+    // Answered questions are history. The unanswered ones are replaced, so those the new
+    // information settles go away instead of piling up.
+    const answered = p.open_questions.filter((q) => p.question_answers?.[q]);
+    const questions = [...new Set([...answered, ...(price ? [price] : []), ...out.open_questions.map((q) => q.trim()).filter(Boolean)])].slice(0, 30);
     // Approval covers the exact text, and a new question holds back anything waiting.
-    const holds = changed.length > 0 || questions.length > p.open_questions.length;
+    const holds = changed.length > 0 || questions.some((q) => !p.open_questions.includes(q));
     const saved = await store.updateProposal(p.id, p.version, {
       supporting_material: material,
       sections,
@@ -444,8 +447,8 @@ export async function updateTerms(id: string, body: Record<string, unknown>, use
   checkVersion(p, body.expected_version);
   assertEditable(p);
 
-  const keys = (["estimated_pricing", "proposed_timeline"] as const).filter((k) => k in body);
-  if (!keys.length) throw new AppError("invalid_terms", "Give a price or a timeline to change.", 422);
+  const keys = (["estimated_pricing", "proposed_timeline", "date_of_call"] as const).filter((k) => k in body);
+  if (!keys.length) throw new AppError("invalid_terms", "Give a price, a timeline or a call date to change.", 422);
   const v = validateIntake({ ...p.intake, ...Object.fromEntries(keys.map((k) => [k, body[k]])) });
   const fields = Object.fromEntries(keys.filter((k) => v.errors[k]).map((k) => [k, v.errors[k]]));
   if (Object.keys(fields).length) throw new AppError("invalid_terms", "That value can't be used.", 422, { fields });
@@ -453,7 +456,8 @@ export async function updateTerms(id: string, body: Record<string, unknown>, use
   const intake = { ...p.intake };
   for (const k of keys) intake[k] = v.intake[k];
   const fixed = buildDeterministicSections(intake);
-  const sectionKey = { estimated_pricing: "pricing", proposed_timeline: "timeline" } as const;
+  // The call date is in the header, not in a section.
+  const sectionKey = { estimated_pricing: "pricing", proposed_timeline: "timeline", date_of_call: "date of call" } as const;
   const now = new Date().toISOString();
   const sections = p.sections.map((s) => {
     if (!keys.some((k) => sectionKey[k] === s.key)) return s;

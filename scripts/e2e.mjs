@@ -153,7 +153,13 @@ check("update: only the affected section changes, and can be undone", r.status =
 check("update: the information is kept with the proposal", /night shift/.test(noted.supporting_material));
 check("update: a stale page is refused", (await add("Another note.", base_)).status === 409);
 check("update: an empty note is refused", (await add("  ", noted)).status === 422);
-r = await add("On the phone we said $9,999.", noted);
+const again = await add("They also want training for the night shift.", noted);
+check("update: text already saved can still be applied, without saving it twice", again.status === 200 && again.json.proposal.supporting_material === noted.supporting_material, `HTTP ${again.status}`);
+const undated = (await call("POST", "/api/proposals", { intake: intake({ company_name: `Undated ${tag}`, date_of_call: "" }) })).json.proposal;
+const dated = await call("PATCH", `/api/proposals/${undated.id}/terms`, { date_of_call: "2026-12-20", ...ver(undated) });
+check("date: a missing date of call can be filled in afterwards", dated.status === 200 && dated.json.proposal.intake.date_of_call === "2026-12-20" && JSON.stringify(dated.json.proposal.sections) === JSON.stringify(undated.sections), `HTTP ${dated.status}`);
+check("date: a future date is refused", (await call("PATCH", `/api/proposals/${undated.id}/terms`, { date_of_call: "2030-01-01", ...ver(dated.json.proposal) })).status === 422);
+r = await add("On the phone we said $9,999.", again.json.proposal);
 check("update: a different price becomes a question", r.status === 200 && r.json.proposal.open_questions.some((q) => /9,999/.test(q)));
 check("update: the price section is untouched", r.json.proposal.sections[5].content === base_.sections[5].content);
 as(MANAGER);
