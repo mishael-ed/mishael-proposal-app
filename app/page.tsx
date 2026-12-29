@@ -6,8 +6,8 @@ import { AppShell } from "@/components/AppShell";
 import { Card, ErrorBox, inputCls } from "@/components/ui";
 import { useUser } from "@/components/useUser";
 import { api, fmtTime, STATUS_LABEL, type ApiError } from "@/lib/client";
-import { matchesSearch, waitingDays } from "@/lib/log";
-import type { Proposal } from "@/lib/types";
+import { filterRows, statusCounts, waitingDays } from "@/lib/log";
+import type { Proposal, ProposalStatus } from "@/lib/types";
 
 /** The central log: every proposal, who owns it, where it is, and who approved it. */
 export default function ProposalLog() {
@@ -16,12 +16,13 @@ export default function ProposalLog() {
   const user = useUser();
   const router = useRouter();
   const [query, setQuery] = useState("");
+  const [status, setStatus] = useState<ProposalStatus | null>(null);
   // Read once, so rendering stays the same between updates.
   const [now] = useState(() => Date.now());
   const isManager = user?.role === "manager";
   const waiting = (proposals ?? []).filter((p) => p.status === "pending_approval");
   const sentBack = (proposals ?? []).filter((p) => p.status === "changes_requested");
-  const shown = (proposals ?? []).filter((p) => matchesSearch(p, query));
+  const shown = filterRows(proposals ?? [], status, query);
 
   // The whole row opens the proposal. The company name stays a real link for keyboard users.
   const openRow = (e: MouseEvent, id: string) => {
@@ -34,7 +35,6 @@ export default function ProposalLog() {
     api<{ proposals: Proposal[] }>("/api/proposals").then((r) => (r.ok ? setProposals(r.data.proposals) : setError(r.error)));
   }, []);
 
-  const counts = (proposals ?? []).reduce<Record<string, number>>((acc, p) => ((acc[p.status] = (acc[p.status] ?? 0) + 1), acc), {});
 
   return (
     <AppShell>
@@ -43,15 +43,6 @@ export default function ProposalLog() {
           <h1 className="text-2xl font-semibold tracking-tight">Proposal log</h1>
           <p className="text-sm text-stone-500">{isManager ? "The whole team's pipeline. Proposals waiting for your decision are at the top." : "Your proposals, their status, and who approved them."}</p>
         </div>
-        {proposals && (
-          <div className="flex gap-2 text-xs">
-            {Object.entries(counts).map(([s, n]) => (
-              <span key={s} className={`rounded px-2 py-1 ${STATUS_LABEL[s as Proposal["status"]].tone}`}>
-                {STATUS_LABEL[s as Proposal["status"]].label}: {n}
-              </span>
-            ))}
-          </div>
-        )}
       </div>
       {isManager && proposals && (
         <Card className="mb-5" title={`Waiting for your approval (${waiting.length})`}>
@@ -110,16 +101,24 @@ export default function ProposalLog() {
         </Card>
       )}
       {proposals && proposals.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Filter by status" className="flex flex-wrap gap-2 text-xs">
+            <FilterButton label="All" count={proposals.length} tone="bg-stone-900 text-white" on={!status} onClick={() => setStatus(null)} />
+            {statusCounts(proposals).map(([s, n]) => (
+              <FilterButton key={s} label={STATUS_LABEL[s].label} count={n} tone={STATUS_LABEL[s].tone} on={status === s} onClick={() => setStatus(status === s ? null : s)} />
+            ))}
+          </div>
         <input
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search by company, client, salesperson or status"
           aria-label="Search proposals"
-          className={`${inputCls} mb-3 max-w-md`}
+          className={`${inputCls} max-w-md sm:ml-auto`}
         />
+        </div>
       )}
-      {proposals && proposals.length > 0 && shown.length === 0 && <p className="text-sm text-stone-500">Nothing matches “{query}”.</p>}
+      {proposals && proposals.length > 0 && shown.length === 0 && <p className="text-sm text-stone-500">{query ? `Nothing matches “${query}”${status ? ` under ${STATUS_LABEL[status].label}` : ""}.` : "No proposals with that status."}</p>}
       {shown.length > 0 && (
         <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white shadow-sm">
           <table className="w-full text-left text-sm">
@@ -164,5 +163,13 @@ export default function ProposalLog() {
         </div>
       )}
     </AppShell>
+  );
+}
+
+function FilterButton({ label, count, tone, on, onClick }: { label: string; count: number; tone: string; on: boolean; onClick: () => void }) {
+  return (
+    <button type="button" aria-pressed={on} onClick={onClick} className={`rounded-md px-2.5 py-1 font-medium ${on ? `${tone} ring-2 ring-stone-900 ring-offset-1` : "border border-stone-300 bg-white text-stone-700 hover:bg-stone-100"}`}>
+      {label} <span className="opacity-70">{count}</span>
+    </button>
   );
 }

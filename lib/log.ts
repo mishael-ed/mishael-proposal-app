@@ -17,3 +17,12 @@ export function waitingDays(p: Row, now = Date.now()): number | null {
   const days = Math.floor((now - Date.parse(p.updated_at)) / 86_400_000);
   return days >= 1 ? days : null;
 }
+
+/** The statuses present, in the order a proposal moves through them, with how many of each. */
+export function statusCounts(rows: Row[]): [ProposalStatus, number][] {
+  return (Object.keys(STATUS_LABEL) as ProposalStatus[]).map((s): [ProposalStatus, number] => [s, rows.filter((p) => p.status === s).length]).filter(([, n]) => n > 0);
+}
+
+export function filterRows<T extends Row>(rows: T[], status: ProposalStatus | null, query: string): T[] {
+  return rows.filter((p) => (!status || p.status === status) && matchesSearch(p, query));
+}
