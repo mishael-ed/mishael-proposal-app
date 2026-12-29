@@ -8,12 +8,14 @@ import {
   findGaps,
   makeSection,
   proposalMarkdown,
+  proposalTitle,
   type AiSectionKey,
 } from "../sections";
 import { CLIENT_VISIBLE, type IntakeKey, type KeptVersion, type QuestionAnswer, type Proposal, type ProposalStatus, type Section, type SectionKey, type User } from "../types";
 import { extractFromTranscript, generateSections, regenerateSection, updateSections } from "./ai";
 import { parseTranscript, verifyCandidates } from "../transcript";
 import { isStale, MAX_SECTION_CHARS } from "../limits";
+import { sentBefore } from "../repeat";
 import { appendMaterial } from "../material";
 import { emailRedirect } from "./redirect";
 import { config, publicBaseUrl } from "./config";
@@ -672,6 +674,19 @@ export async function send(id: string, body: Record<string, unknown>, user: User
   }
   if (!isValidEmail(p.intake.client_email)) throw new AppError("no_recipient", "The client email is missing or invalid.", 422);
 
+  // A second proposal to the same client is allowed, but only on purpose.
+  const earlier = sentBefore(await store.listProposals(1000), p);
+  if (earlier.length && body.confirm_repeat !== true) {
+    const last = earlier[0];
+    const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Lagos" }).format(new Date(last.delivery!.delivered_at));
+    throw new AppError(
+      "sent_before",
+      `This client has been sent a proposal before: ${earlier.length === 1 ? "one" : earlier.length} so far, most recently "${proposalTitle(last.intake)}" on ${date} to ${last.delivery!.to}. Send this one as well?`,
+      409,
+      { step: "email" },
+    );
+  }
+
   // Before anything is locked or written: no usable address, no send.
   const base = publicBaseUrl();
 
@@ -727,7 +742,7 @@ export async function send(id: string, body: Record<string, unknown>, user: User
     });
     if (!done) throw conflict();
     const logProblem = await run.succeed(
-      mode === "email" ? `Emailed to ${recipient}${redirect ? ` instead of ${current.intake.client_email} (test setup)` : ""} (message ${messageId})` : `Final document published; email prepared for manual sending`,
+      (earlier.length ? "Sent again to an earlier client, after a warning. " : "") + (mode === "email" ? `Emailed to ${recipient}${redirect ? ` instead of ${current.intake.client_email} (test setup)` : ""} (message ${messageId})` : `Final document published; email prepared for manual sending`),
       { mode, message_id: messageId, url },
     );
     return { proposal: done, already: false, log_warning: logProblem };

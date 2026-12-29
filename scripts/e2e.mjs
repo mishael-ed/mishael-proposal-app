@@ -44,6 +44,8 @@ const as = (who) => (cookie = jars[who] ?? "");
 const results = [];
 
 async function call(method, path, body) {
+  // These tests send to one client over and over, so they confirm the repeat warning.
+  if (path.endsWith("/send") && body && !("confirm_repeat" in body)) body = { ...body, confirm_repeat: true };
   const res = await fetch(BASE + path, {
     method,
     headers: { "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) },
@@ -322,6 +324,14 @@ async function approvedProposal(name) {
   return x;
 }
 const reload = async (x) => (await call("GET", `/api/proposals/${x.id}`)).json.proposal;
+
+// ---- sending the same client another proposal asks first
+let again = await approvedProposal("Repeat");
+r = await call("POST", `/api/proposals/${again.id}/send`, { ...ver(again), confirm_repeat: false });
+check("repeat: an earlier client gets a warning", r.status === 409 && r.json.error.code === "sent_before", r.json?.error?.code);
+check("repeat: nothing is sent without confirming", (await reload(again)).status === "approved");
+r = await call("POST", `/api/proposals/${again.id}/send`, { ...ver(again), confirm_repeat: true });
+check("repeat: confirmed, it sends", r.status === 200, r.status);
 
 // ---- a stale page can't skip the check by leaving the version out
 let v = await approvedProposal("Versionless");

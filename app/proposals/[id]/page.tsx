@@ -116,6 +116,12 @@ function ProposalPage() {
       body: { expected_version: p.version, ...drillBody, ...body },
     });
     setBusy(null);
+    // Nothing was sent. Ask, and only send if they say so.
+    if (!r.ok && r.error.code === "sent_before") {
+      if (window.confirm(r.error.message)) return act(key, title, url, method, { ...body, confirm_repeat: true }, onData);
+      setNotice("Nothing was sent.");
+      return false;
+    }
     // Reloading with no session would go to the sign-in page and drop the typed text.
     if (r.ok || r.status !== 401) await load();
     if (!r.ok) {
