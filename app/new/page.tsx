@@ -195,7 +195,7 @@ export default function NewProposal() {
                   return merged.added ? `Added the text from "${name}" below.` : `"${name}" is already in the box.`;
                 }}
               />
-              <VoiceNote onText={(said) => setMaterial((m) => (m && !m.endsWith("\n") ? `${m} ${said}` : `${m}${said}`))} />
+              <VoiceNote onText={(said) => setMaterial((m) => (m.trim() ? `${m.trimEnd()}\n${said}` : said))} />
             </div>
             <textarea rows={8} value={material} onChange={(e) => setMaterial(e.target.value)} className={inputCls} placeholder="Paste notes here…" />
             <div className="mt-2 flex items-center justify-between text-xs text-stone-500">
