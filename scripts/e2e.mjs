@@ -325,13 +325,20 @@ async function approvedProposal(name) {
 }
 const reload = async (x) => (await call("GET", `/api/proposals/${x.id}`)).json.proposal;
 
-// ---- sending the same client another proposal asks first
+// ---- sending the same proposal to a client again asks first
 const repeat = await approvedProposal("Repeat");
 r = await call("POST", `/api/proposals/${repeat.id}/send`, { ...ver(repeat), confirm_repeat: false });
-check("repeat: an earlier client gets a warning", r.status === 409 && r.json.error.code === "sent_before", r.json?.error?.code);
+check("repeat: the same proposal again gets a warning", r.status === 409 && r.json.error.code === "sent_before", r.json?.error?.code);
 check("repeat: nothing is sent without confirming", (await reload(repeat)).status === "approved");
 r = await call("POST", `/api/proposals/${repeat.id}/send`, { ...ver(repeat), confirm_repeat: true });
 check("repeat: confirmed, it sends", r.status === 200, r.status);
+const fresh = (await call("POST", "/api/proposals", { intake: intake({ company_name: `Repeat ${tag}`, project_scope: `A driver rota planner for the depot, separate piece of work ${tag}.` }) })).json.proposal;
+r = await call("POST", `/api/proposals/${fresh.id}/submit`, ver(fresh));
+as(MANAGER);
+r = await call("POST", `/api/proposals/${fresh.id}/decision`, { decision: "approve", ...ver(r.json.proposal) });
+as(SALES);
+r = await call("POST", `/api/proposals/${fresh.id}/send`, { ...ver(r.json.proposal), confirm_repeat: false });
+check("repeat: different work for the same client sends without a warning", r.status === 200, r.json?.error?.code ?? r.status);
 
 // ---- a stale page can't skip the check by leaving the version out
 let v = await approvedProposal("Versionless");

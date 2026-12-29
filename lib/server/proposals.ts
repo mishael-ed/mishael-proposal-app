@@ -674,14 +674,14 @@ export async function send(id: string, body: Record<string, unknown>, user: User
   }
   if (!isValidEmail(p.intake.client_email)) throw new AppError("no_recipient", "The client email is missing or invalid.", 422);
 
-  // A second proposal to the same client is allowed, but only on purpose.
+  // Sending the same proposal to a client again is allowed, but only on purpose.
   const earlier = sentBefore(await store.listProposals(1000), p);
   if (earlier.length && body.confirm_repeat !== true) {
     const last = earlier[0];
     const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Lagos" }).format(new Date(last.delivery!.delivered_at));
     throw new AppError(
       "sent_before",
-      `You have sent this client a proposal before. The most recent is "${proposalTitle(last.intake)}", sent on ${date} to ${last.delivery!.to}${earlier.length > 1 ? ` (${earlier.length} earlier ones in total)` : ""}. Send this one as well?`,
+      `You have already sent this client this proposal. "${proposalTitle(last.intake)}" went to ${last.delivery!.to} on ${date}${earlier.length > 1 ? ` (${earlier.length} times in total)` : ""}. Send it again?`,
       409,
       { step: "email" },
     );
@@ -742,7 +742,7 @@ export async function send(id: string, body: Record<string, unknown>, user: User
     });
     if (!done) throw conflict();
     const logProblem = await run.succeed(
-      (earlier.length ? "Sent again to an earlier client, after a warning. " : "") + (mode === "email" ? `Emailed to ${recipient}${redirect ? ` instead of ${current.intake.client_email} (test setup)` : ""} (message ${messageId})` : `Final document published; email prepared for manual sending`),
+      (earlier.length ? "Sent this proposal again, after a warning. " : "") + (mode === "email" ? `Emailed to ${recipient}${redirect ? ` instead of ${current.intake.client_email} (test setup)` : ""} (message ${messageId})` : `Final document published; email prepared for manual sending`),
       { mode, message_id: messageId, url },
     );
     return { proposal: done, already: false, log_warning: logProblem };
