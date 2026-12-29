@@ -19,11 +19,16 @@ export const FIELD_LABELS: Record<IntakeKey, string> = {
 };
 
 /** Without these, a proposal would have to be invented. Generation is refused. */
+// What the draft is written from. Without these, Claude would have to guess, and every guess costs a call.
+// Price, timeline, date and email aren't needed to write it: they are copied in as given, or marked as gaps.
 export const REQUIRED_TO_GENERATE: IntakeKey[] = [
   "company_name",
+  "client_name",
   "salesperson_name",
   "client_needs_summary",
   "project_scope",
+  "goals_and_objectives",
+  "recommended_services",
 ];
 
 /** Generation may run without these, but the gap is marked and must be filled before approval. */

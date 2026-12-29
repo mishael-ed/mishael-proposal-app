@@ -25,10 +25,11 @@ describe("nonsense is refused before any AI call", () => {
     expect(run({ client_needs_summary: text }).client_needs_summary).toBeUndefined();
   });
 
-  it("refuses mashing in the optional boxes but allows short real answers and blanks", () => {
+  it("refuses mashing in these boxes but allows short real answers, and a blank is the 'required' error instead", () => {
     expect(run({ goals_and_objectives: "zxc" }).goals_and_objectives).toBeDefined();
     expect(run({ recommended_services: "fghj" }).recommended_services).toBeDefined();
-    for (const ok of ["SEO", "HR", "Training", "", null]) expect(run({ recommended_services: ok }).recommended_services).toBeUndefined();
+    for (const ok of ["SEO", "HR", "Training"]) expect(run({ recommended_services: ok }).recommended_services).toBeUndefined();
+    for (const blank of ["", null]) expect(run({ recommended_services: blank }).recommended_services).toMatch(/required/);
   });
 
   it("leaves names alone", () => {

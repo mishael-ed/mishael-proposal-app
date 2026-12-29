@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Button } from "./ui";
+import { tileCls, TileIcon, TileText, tileIcon } from "./ui";
 
 // The browser's own speech recognition. It isn't in TypeScript's DOM types.
 interface Recognition {
@@ -77,13 +77,22 @@ export function VoiceNote({ onText }: { onText: (text: string) => void }) {
   };
 
   return (
-    <div className="space-y-1">
-      <Button type="button" variant="secondary" onClick={recording ? stop : start}>
-        {recording ? "■ Stop recording" : "● Record a voice note"}
-      </Button>
-      {recording && <p className="text-xs text-red-700">Listening… {hearing}</p>}
-      {problem && <p className="text-xs font-medium text-red-700">{problem}</p>}
-      <p className="text-xs text-stone-500">Your words appear in the box below to check. Your browser&apos;s speech service does the listening.</p>
+    <div>
+      <button
+        type="button"
+        onClick={recording ? stop : start}
+        aria-pressed={recording}
+        className={`${tileCls} ${recording ? "!border-red-300 !bg-red-50" : ""}`}
+      >
+        <TileIcon tone={recording ? "bg-red-100 text-red-700" : "bg-stone-100 text-stone-700"}>
+          {recording ? <span className="h-3.5 w-3.5 animate-pulse rounded-full bg-red-600" /> : tileIcon("M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4")}
+        </TileIcon>
+        <TileText
+          title={recording ? "Stop recording" : "Record a voice note"}
+          hint={recording ? `Listening… ${hearing}` : "Speak, and your words appear below. Your browser's speech service does the listening."}
+        />
+      </button>
+      {problem && <p className="anim-fade-up mt-2 text-xs font-medium text-red-700">{problem}</p>}
     </div>
   );
 }

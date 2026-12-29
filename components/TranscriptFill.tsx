@@ -19,6 +19,8 @@ export interface Reader {
   was: Partial<Record<IntakeKey, string>>;
   /** Reads the text and fills the form. Resolves with how many fields were found, or null if it couldn't be read. */
   read: (text: string) => Promise<number | null>;
+  /** Forgets the last result, for when a different proposal is started. */
+  reset: () => void;
 }
 
 /**
@@ -47,7 +49,12 @@ export function useNotesReader(form: Record<IntakeKey, string>, onFill: (values:
     onFill(Object.fromEntries(fill.map((s) => [s.field, s.value])));
     return fill.length;
   };
-  return { busy, error, result, was, read };
+  const reset = () => {
+    setError(null);
+    setResult(null);
+    setWas({});
+  };
+  return { busy, error, result, was, read, reset };
 }
 
 export function TranscriptFill({
@@ -79,18 +86,20 @@ export function TranscriptFill({
   };
 
   return (
-    <Card title="Your notes">
-      <p className="mb-2 text-xs text-stone-500">
-        A call transcript, a photo or PDF of notes, or a voice note. Only what it says is used. Anything it doesn&apos;t say stays blank. Your notes stay here until you clear them.
+    <Card className="!p-6">
+      <p className="mb-5 text-sm text-stone-500">
+        Add a call transcript, a photo or PDF of notes, or a voice note. Only what it says is used, and anything it doesn&apos;t say stays blank. Check the text before you continue.
       </p>
-      <div className="mb-3 grid gap-3 sm:grid-cols-2">
+      <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <ScanFile onText={add} />
         <VoiceNote onText={(said) => setText((t) => (t.trim() ? `${t.trimEnd()}\n${said}` : said))} />
-      </div>
-      <textarea aria-label="Notes to fill the form from" rows={5} value={text} onChange={(e) => setText(e.target.value)} className={inputCls} placeholder="Paste a transcript or notes, or use the options above…" />
-      <div className="mt-2">
         <TextFiles onFiles={(files) => files.map((f) => add(f.name, f.text)).join(" ")} />
       </div>
+      <label className="mb-1.5 block text-sm font-medium text-stone-800" htmlFor="notes-box">
+        Your notes
+      </label>
+      <textarea id="notes-box" aria-label="Notes to fill the form from" rows={7} value={text} onChange={(e) => setText(e.target.value)} className={inputCls} placeholder="Paste a transcript or notes, or use the options above…" />
+      <p className="mt-2 text-xs text-stone-500">They stay here until you clear them or start a different proposal.</p>
       {!!material.trim() && (
         <Button type="button" variant="secondary" className="mt-3 ml-2" disabled={busy} onClick={() => reader.read(material)}>
           Fill the form from my supporting material

@@ -16,9 +16,19 @@ describe("intake validation", () => {
   it("treats blanks and placeholders like TBD as missing, never as values", () => {
     const r = validateIntake(MISSING_INFO_SAMPLE);
     expect(r.errors).toEqual({});
-    expect(r.intake.recommended_services).toBeNull(); // "TBD"
     expect(r.intake.estimated_pricing).toBeNull(); // ""
-    expect(r.missing).toEqual(expect.arrayContaining(["client_email", "goals_and_objectives", "recommended_services", "proposed_timeline", "estimated_pricing"]));
+    expect(r.missing).toEqual(expect.arrayContaining(["client_email", "proposed_timeline", "estimated_pricing"]));
+    // A placeholder in a box the draft is written from counts as empty, and stops the draft.
+    const t = validateIntake({ ...COMPLETE_SAMPLE, recommended_services: "TBD" });
+    expect(t.intake.recommended_services).toBeNull();
+    expect(t.errors.recommended_services).toMatch(/required/);
+  });
+
+  it("needs the client, the goals and the services before a draft is written, so no AI call is spent guessing", () => {
+    const r = validateIntake({ ...COMPLETE_SAMPLE, client_name: "", goals_and_objectives: null, recommended_services: "" });
+    expect(Object.keys(r.errors).sort()).toEqual(["client_name", "goals_and_objectives", "recommended_services"]);
+    // These can be added later, so they never stop a draft.
+    expect(validateIntake({ ...COMPLETE_SAMPLE, client_email: "", date_of_call: "", proposed_timeline: "", estimated_pricing: "" }).errors).toEqual({});
   });
 
   it("refuses to generate without the facts a proposal can't be invented without", () => {
@@ -27,8 +37,8 @@ describe("intake validation", () => {
   });
 
   it("rejects empty input, wrong types, bad emails and impossible dates", () => {
-    expect(Object.keys(validateIntake({}).errors).length).toBe(4);
-    expect(Object.keys(validateIntake(null).errors).length).toBe(4);
+    expect(Object.keys(validateIntake({}).errors).length).toBe(7);
+    expect(Object.keys(validateIntake(null).errors).length).toBe(7);
     const r = validateIntake({ ...COMPLETE_SAMPLE, client_email: "amara@", date_of_call: "2026-02-30", company_name: { x: 1 } });
     expect(r.errors.client_email).toBeDefined();
     expect(r.errors.date_of_call).toBeDefined();

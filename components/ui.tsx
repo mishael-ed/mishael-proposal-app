@@ -125,3 +125,26 @@ export function Field({
 
 export const inputCls =
   "w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-base shadow-sm placeholder:text-stone-400 focus:border-stone-500 focus:outline-none focus:ring-2 focus:ring-stone-200 sm:text-sm";
+
+/** The look of the "add notes" buttons: an icon, a title and one line, with room around them. */
+export const tileCls =
+  "group flex w-full cursor-pointer items-center gap-3.5 rounded-xl border border-stone-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-stone-400 hover:shadow-md";
+
+export function TileIcon({ children, tone = "bg-stone-100 text-stone-700" }: { children: ReactNode; tone?: string }) {
+  return <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition group-hover:scale-105 ${tone}`}>{children}</span>;
+}
+
+export function TileText({ title, hint }: { title: string; hint: string }) {
+  return (
+    <span className="min-w-0">
+      <span className="block text-sm font-semibold text-stone-900">{title}</span>
+      <span className="mt-0.5 block text-xs leading-snug text-stone-500">{hint}</span>
+    </span>
+  );
+}
+
+export const tileIcon = (d: string) => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={d} />
+  </svg>
+);

@@ -44,7 +44,7 @@ const cases = {
     return [!bad, bad?.[0]];
   },
   "missing information is marked, not invented": async () => {
-    const p = (await call("/api/proposals", { intake: intake({ proposed_timeline: "", estimated_pricing: "", recommended_services: "", goals_and_objectives: "" }) })).proposal;
+    const p = (await call("/api/proposals", { intake: intake({ proposed_timeline: "", estimated_pricing: "" }) })).proposal;
     const invented = /[$£€₦]\s?\d|\b\d+\s?(?:-\s?\d+\s?)?(?:weeks?|months?|days?)\b|\b\d+\s?%/i.exec(prose(p));
     const all = p.sections.map((s) => s.content).join();
     const gaps = all.includes("[[NEEDS INPUT: Estimated pricing]]") && all.includes("[[NEEDS INPUT: Proposed timeline]]") && prose(p).includes("[[NEEDS INPUT");

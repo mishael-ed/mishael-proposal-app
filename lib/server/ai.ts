@@ -207,7 +207,7 @@ function fakeGenerate(intake: Intake, material: string | null): GenerateOutput {
     project_scope: `[TEST MODE] The engagement covers the following.\n\n- ${intake.project_scope}`,
     recommended_approach: `[TEST MODE]\n\n1. Discovery: confirm requirements and current systems.\n2. Build: deliver the agreed scope.\n3. Review: test with your team and iterate.`,
     deliverables: `[TEST MODE]\n\n- ${services}`,
-    open_questions: intake.goals_and_objectives ? [] : ["What outcomes matter most to the client?"],
+    open_questions: intake.proposed_timeline ? [] : ["What timeline does the client have in mind?"],
     material_used: material ? ["[TEST MODE] Supporting material was received but test mode does not read it."] : [],
   };
 }

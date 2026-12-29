@@ -120,7 +120,9 @@ r = await call("POST", "/api/proposals", { intake: intake({ project_scope: "", c
 check("2. missing core facts: generation refused with field errors", r.status === 422 && r.json.error.fields.project_scope && r.json.error.fields.client_needs_summary);
 r = await call("POST", "/api/proposals", { intake: intake({ project_scope: "jkl", client_needs_summary: "asdf" }) });
 check("2. random letters: generation refused before any AI call", r.status === 422 && r.json.error.fields.project_scope && r.json.error.fields.client_needs_summary);
-r = await call("POST", "/api/proposals", { intake: intake({ company_name: `Greenleaf ${tag}`, client_email: "", estimated_pricing: "", proposed_timeline: "tbc", recommended_services: "" }) });
+r = await call("POST", "/api/proposals", { intake: intake({ client_name: "", goals_and_objectives: "", recommended_services: "" }) });
+check("2. no client name, goals or services: no draft, so no AI call is spent", r.status === 422 && r.json.error.fields.client_name && r.json.error.fields.goals_and_objectives && r.json.error.fields.recommended_services);
+r = await call("POST", "/api/proposals", { intake: intake({ company_name: `Greenleaf ${tag}`, client_email: "", estimated_pricing: "", proposed_timeline: "tbc" }) });
 const gappy = r.json?.proposal;
 const gapText = JSON.stringify(gappy?.sections ?? []);
 check("2. missing optional facts: gaps are marked, not invented", r.status === 201 && gapText.includes("NEEDS INPUT: Estimated pricing") && gapText.includes("NEEDS INPUT: Proposed timeline") && !/\$0/.test(gapText));
@@ -466,7 +468,7 @@ r = await call("POST", "/api/proposals", { intake: callIntake, transcript: { fil
 check("transcript: it generates with the price from the notes, and the log says so", r.status === 201 && (await call("GET", `/api/proposals/${r.json.proposal.id}`)).json.events.some((e) => /Filled from call notes: estimated_pricing/.test(e.message)));
 
 // ---- open questions from the AI are answered or dismissed with a reason
-let oq = (await call("POST", "/api/proposals", { intake: intake({ company_name: `Asks ${tag}`, goals_and_objectives: "" }) })).json.proposal;
+let oq = (await call("POST", "/api/proposals", { intake: intake({ company_name: `Asks ${tag}`, proposed_timeline: "" }) })).json.proposal;
 const question = oq.open_questions[0];
 r = await call("POST", `/api/proposals/${oq.id}/questions`, { question, action: "dismissed", reason: " ", ...ver(oq) });
 check("questions: dismissing needs a reason", !!question && r.status === 422);

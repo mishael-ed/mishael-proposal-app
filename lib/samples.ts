@@ -27,8 +27,8 @@ export const MISSING_INFO_SAMPLE: Intake = {
   salesperson_name: "Mishael Edegwa",
   client_needs_summary: "Front desk staff spend too long confirming appointments by phone and no-shows are high.",
   project_scope: "Automated appointment reminders and confirmations by SMS and email, linked to their booking system.",
-  goals_and_objectives: null,
-  recommended_services: "TBD",
+  goals_and_objectives: "Fewer no-shows, and less front-desk time spent on the phone confirming appointments.",
+  recommended_services: "SMS and email appointment reminders; a one-tap confirm or reschedule link; a weekly no-show report.",
   proposed_timeline: null,
   estimated_pricing: "",
 };

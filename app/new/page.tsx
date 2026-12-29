@@ -68,6 +68,8 @@ export default function NewProposal() {
   const missingRecommended = INTAKE_KEYS.filter((k) => !REQUIRED_TO_GENERATE.includes(k) && !form[k].trim());
   // The salesperson is the signed-in account; the server sets it whatever the form says.
   const values = { ...form, salesperson_name: user?.name ?? "" };
+  // The draft can't be started until what it is written from is in. This also saves an AI call that would only guess.
+  const needed = REQUIRED_TO_GENERATE.filter((k) => !values[k].trim());
 
   // What was typed comes back after a closed tab or an expired session. Restore once, then keep saving.
   const [restored, setRestored] = useState(false);
@@ -89,6 +91,17 @@ export default function NewProposal() {
   useEffect(() => {
     if (email && restored) saveDraft(localStorage, email, { form, material, notes, notesRead });
   }, [email, restored, form, material, notes, notesRead]);
+  /** Starting a new proposal forgets the old one's notes and answers. Only "carry on" keeps them. */
+  const startFresh = () => {
+    setForm(empty);
+    setMaterial("");
+    setNotes("");
+    setNotesRead("");
+    setFilledNote(null);
+    setFromCall({});
+    setError(null);
+    reader.reset();
+  };
   const clear = () => {
     setForm(empty);
     setMaterial("");
@@ -161,9 +174,9 @@ export default function NewProposal() {
     go("form", 0, "notes");
   };
   const sample = (intake: Intake, text = "") => {
+    startFresh();
     setForm(toForm(intake));
     setMaterial(text);
-    setFromCall({});
     go("form", 2, "choose");
   };
   const anim = dir === "forward" ? "anim-step-forward" : "anim-step-back";
@@ -199,14 +212,14 @@ export default function NewProposal() {
               <button type="button" onClick={() => (hasForm ? go("form", 0, "choose") : go("notes", 0, "choose"))} className="lift mt-5 flex w-full items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-left">
                 <span>
                   <span className="block font-semibold text-amber-950">Carry on with your unfinished proposal</span>
-                  <span className="block text-sm text-amber-900">{form.company_name.trim() ? `For ${form.company_name.trim()}. ` : ""}What you typed was kept.</span>
+                  <span className="block text-sm text-amber-900">{form.company_name.trim() ? `For ${form.company_name.trim()}. ` : ""}What you typed was kept. Starting something new below clears it.</span>
                 </span>
                 <span aria-hidden="true" className="text-xl text-amber-900">→</span>
               </button>
             )}
 
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <button type="button" onClick={() => go("form", 0, "choose")} className="lift group flex flex-col rounded-xl border border-stone-200 bg-white p-6 text-left shadow-sm">
+              <button type="button" onClick={() => (startFresh(), go("form", 0, "choose"))} className="lift group flex flex-col rounded-xl border border-stone-200 bg-white p-6 text-left shadow-sm">
                 <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-stone-900 text-white transition group-hover:rotate-[-6deg] group-hover:scale-110">
                   <PencilIcon />
                 </span>
@@ -214,7 +227,7 @@ export default function NewProposal() {
                 <span className="mt-1 text-sm text-stone-600">Type in what you learned on the call, a few short steps at a time.</span>
                 <span className="mt-4 text-sm font-medium text-stone-900">Start typing <span className="inline-block transition group-hover:translate-x-1">→</span></span>
               </button>
-              <button type="button" onClick={() => go("notes", 0, "choose")} className="lift group flex flex-col rounded-xl border border-stone-200 bg-white p-6 text-left shadow-sm">
+              <button type="button" onClick={() => (startFresh(), go("notes", 0, "choose"))} className="lift group flex flex-col rounded-xl border border-stone-200 bg-white p-6 text-left shadow-sm">
                 <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-violet-600 text-white transition group-hover:rotate-6 group-hover:scale-110">
                   <SparkIcon />
                 </span>
@@ -294,7 +307,7 @@ export default function NewProposal() {
                 <span>{filledNote}</span>
               </p>
             )}
-            <Stepper step={step} onGo={(i) => go("form", i)} />
+            <Stepper step={step} onGo={(i) => go("form", i)} lacking={step === 2 ? [0, 1].filter((i) => needed.some((k) => stepOf(k) === i)) : []} />
 
             <div key={`form-${step}`} className={`mt-5 ${anim}`}>
               {step === 0 && (
@@ -310,10 +323,10 @@ export default function NewProposal() {
               {step === 2 && (
                 <div className="space-y-5">
                   <Card title="Supporting material (optional)">
-                    <p className="mb-2 text-xs text-stone-500">
+                    <p className="mb-5 text-sm text-stone-500">
                       Call notes, an old proposal, internal context. Claude uses the relevant parts and tells you what it used. Text only, up to {MAX_MATERIAL_CHARS.toLocaleString()} characters.
                     </p>
-                    <div className="mb-3 grid gap-3 sm:grid-cols-2">
+                    <div className="mb-5 grid gap-4 sm:grid-cols-3">
                       <ScanFile
                         onText={(name, text) => {
                           const merged = mergeFiles(material, [{ name, text }]);
@@ -323,9 +336,6 @@ export default function NewProposal() {
                         }}
                       />
                       <VoiceNote onText={(said) => setMaterial((m) => (m.trim() ? `${m.trimEnd()}\n${said}` : said))} />
-                    </div>
-                    <textarea rows={7} value={material} onChange={(e) => setMaterial(e.target.value)} className={inputCls} placeholder="Paste notes here…" />
-                    <div className="mt-2 flex items-center justify-between text-xs text-stone-500">
                       <TextFiles
                         onFiles={(files) => {
                           const merged = mergeFiles(material, files);
@@ -333,6 +343,9 @@ export default function NewProposal() {
                           return `Added ${merged.added} file(s).${merged.duplicates.length ? ` Skipped ${merged.duplicates.join(", ")}: already added.` : ""}`;
                         }}
                       />
+                    </div>
+                    <textarea rows={7} value={material} onChange={(e) => setMaterial(e.target.value)} className={inputCls} placeholder="Paste notes here…" />
+                    <div className="mt-2 flex justify-end text-xs text-stone-500">
                       <span className={material.length > MAX_MATERIAL_CHARS ? "font-semibold text-red-700" : ""}>
                         {material.length.toLocaleString()} / {MAX_MATERIAL_CHARS.toLocaleString()}
                       </span>
@@ -341,19 +354,35 @@ export default function NewProposal() {
                   </Card>
 
                   <Card title="Ready to generate?">
-                    {missingRecommended.length > 0 ? (
-                      <div className="rounded-md bg-amber-50 p-3 text-xs text-amber-900">
-                        <p className="font-semibold">Not provided yet: these will be marked as gaps</p>
+                    {needed.length > 0 ? (
+                      <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+                        <p className="font-semibold">Claude can&apos;t write a solid draft yet. Add these first:</p>
+                        <ul className="mt-2 space-y-1.5">
+                          {needed.map((k) => (
+                            <li key={k}>
+                              <button type="button" onClick={() => go("form", stepOf(k))} className="group flex items-center gap-2 text-left underline decoration-red-300 underline-offset-2 hover:decoration-red-700">
+                                {FIELD_LABELS[k]}
+                                <span aria-hidden="true" className="no-underline transition group-hover:translate-x-1">→</span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                        <p className="mt-3 text-xs text-red-800">Every draft uses an AI call, so it only starts once these are in.</p>
+                      </div>
+                    ) : (
+                      <p className="anim-pop-in text-sm font-medium text-emerald-700">✓ Everything the draft is written from is in.</p>
+                    )}
+                    {needed.length === 0 && missingRecommended.length > 0 && (
+                      <div className="mt-4 rounded-lg bg-amber-50 p-4 text-xs text-amber-900">
+                        <p className="font-semibold">Not provided yet: these will be marked as gaps to fill in later</p>
                         <ul className="mt-1 list-disc pl-4">
                           {missingRecommended.map((k) => (
                             <li key={k}>{FIELD_LABELS[k]}</li>
                           ))}
                         </ul>
                       </div>
-                    ) : (
-                      <p className="anim-pop-in text-sm text-emerald-700">✓ All fields filled in.</p>
                     )}
-                    <p className="mt-3 text-xs text-stone-500">Nothing is sent to the client. You&apos;ll review and edit the draft, then a second person approves it.</p>
+                    <p className="mt-4 text-xs text-stone-500">Nothing is sent to the client. You&apos;ll review and edit the draft, then a second person approves it.</p>
                   </Card>
                 </div>
               )}
@@ -374,7 +403,7 @@ export default function NewProposal() {
                   Next →
                 </Button>
               ) : (
-                <Button key="generate" type="button" onClick={generate} busy={busy} className="px-5 py-2.5">
+                <Button key="generate" type="button" onClick={generate} busy={busy} disabled={needed.length > 0} className="px-5 py-2.5">
                   {busy ? "Claude is drafting… (up to a minute)" : "Generate draft proposal"}
                 </Button>
               )}
@@ -394,7 +423,7 @@ export default function NewProposal() {
 const STEPS = ["Client and call", "What they need", "Extra material"];
 
 /** Where you are in the form: three steps with a bar that fills as you go. Each step can be clicked. */
-function Stepper({ step, onGo }: { step: number; onGo: (i: number) => void }) {
+function Stepper({ step, onGo, lacking }: { step: number; onGo: (i: number) => void; lacking: number[] }) {
   return (
     <nav aria-label="Progress">
       <div className="h-1 overflow-hidden rounded-full bg-stone-200" aria-hidden="true">
@@ -407,10 +436,10 @@ function Stepper({ step, onGo }: { step: number; onGo: (i: number) => void }) {
               <span
                 key={i < step ? "done" : "todo"}
                 className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-colors duration-300 ${
-                  i < step ? "anim-pop-in bg-emerald-600 text-white" : i === step ? "bg-stone-900 text-white" : "bg-stone-200 text-stone-600"
+                  lacking.includes(i) ? "anim-pop-in bg-red-600 text-white" : i < step ? "anim-pop-in bg-emerald-600 text-white" : i === step ? "bg-stone-900 text-white" : "bg-stone-200 text-stone-600"
                 }`}
               >
-                {i < step ? "✓" : i + 1}
+                {i < step && !lacking.includes(i) ? "✓" : lacking.includes(i) ? "!" : i + 1}
               </span>
               <span className={`hidden text-sm sm:block ${i === step ? "font-semibold text-stone-900" : "text-stone-500"}`}>{label}</span>
             </button>

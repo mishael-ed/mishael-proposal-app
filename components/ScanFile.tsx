@@ -2,6 +2,7 @@
 import { useState, type ChangeEvent } from "react";
 import type { ApiErrorBody } from "@/lib/types";
 import { MAX_SCAN_BYTES } from "@/lib/file-kind";
+import { tileCls, TileIcon, TileText, tileIcon } from "./ui";
 
 const LONGEST_SIDE = 2000;
 
@@ -46,13 +47,13 @@ export function ScanFile({ onText }: { onText: (name: string, text: string) => s
   };
 
   return (
-    <div className="space-y-1">
-      <label className={`inline-block cursor-pointer rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-stone-50 ${busy ? "pointer-events-none opacity-60" : ""}`}>
-        {busy ? "Reading the file…" : "Scan a photo or PDF"}
+    <div>
+      <label className={`${tileCls} ${busy ? "pointer-events-none opacity-60" : ""}`}>
+        <TileIcon>{tileIcon("M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8 12h8")}</TileIcon>
+        <TileText title={busy ? "Reading the file…" : "Scan a photo or PDF"} hint="Handwritten notes, screenshots or documents. Up to 4 MB." />
         <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,application/pdf" onChange={scan} className="hidden" />
       </label>
-      <p className="text-xs text-stone-500">Handwritten notes, screenshots or documents, up to 4 MB. Check the text before using it.</p>
-      {note && <p className="text-xs font-medium text-stone-700">{note}</p>}
+      {note && <p className="anim-fade-up mt-2 text-xs font-medium text-stone-700">{note}</p>}
     </div>
   );
 }

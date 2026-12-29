@@ -20,8 +20,8 @@ export function AddNotes({ current, busy, disabled, onAdd }: { current: string |
 
   return (
     <Card title="Add more information">
-      <p className="mb-2 text-xs text-stone-500">Add it below, check it, then update the proposal. Only the parts it affects are changed.</p>
-      <div className="space-y-2">
+      <p className="mb-4 text-sm text-stone-500">Add it below, check it, then update the proposal. Only the parts it affects are changed.</p>
+      <div className="space-y-4">
         <ScanFile
           onText={(name, scanned) => {
             const merged = mergeFiles(text, [{ name, text: scanned }]);
@@ -39,7 +39,10 @@ export function AddNotes({ current, busy, disabled, onAdd }: { current: string |
         />
         <label className="block text-xs font-semibold text-stone-700">
           What you&apos;re adding
-          <textarea rows={5} value={text} onChange={(e) => (setText(e.target.value), setResult(null))} placeholder="Type or paste, or use the options above…" className={`${inputCls} mt-1 font-normal`} />
+          <textarea rows={5} value={text} onChange={(e) => {
+            setText(e.target.value);
+            setResult(null);
+          }} placeholder="Type or paste, or use the options above…" className={`${inputCls} mt-1 font-normal`} />
         </label>
         <Button
           className="w-full"
