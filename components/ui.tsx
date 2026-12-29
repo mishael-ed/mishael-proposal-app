@@ -19,7 +19,7 @@ export function Button({
     <button
       {...rest}
       disabled={rest.disabled || busy}
-      className={`inline-flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed ${styles} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition sm:py-1.5 disabled:cursor-not-allowed ${styles} ${className}`}
     >
       {busy && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />}
       {children}
@@ -114,7 +114,7 @@ export function Field({
   return (
     <label className="block">
       <span className="text-sm font-medium text-stone-800">
-        {label} {required ? <span className="text-red-700">*</span> : <span className="font-normal text-stone-400">(recommended)</span>}
+        {label}{required && <span className="text-red-700" aria-hidden="true"> *</span>}
       </span>
       {hint && <span className="block text-xs text-stone-500">{hint}</span>}
       <div className="mt-1">{children}</div>
@@ -124,4 +124,4 @@ export function Field({
 }
 
 export const inputCls =
-  "w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-stone-500 focus:outline-none focus:ring-2 focus:ring-stone-200";
+  "w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-base shadow-sm placeholder:text-stone-400 focus:border-stone-500 focus:outline-none focus:ring-2 focus:ring-stone-200 sm:text-sm";

@@ -110,7 +110,7 @@ export default function NewProposal() {
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">New proposal</h1>
             <p className="text-sm text-stone-500">
-              Fill in what you learned on the discovery call. Anything you leave blank is marked as a gap in the draft, not guessed.
+              Fill in what you learned on the discovery call. Anything you leave blank is marked as a gap in the draft, not guessed. Fields marked <span className="text-red-700">*</span> are required.
             </p>
           </div>
 

@@ -141,8 +141,8 @@ function ProposalPage() {
     <AppShell>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link href="/" className="text-xs text-stone-500 hover:underline">
-            ← Proposal log
+          <Link href="/" className="text-sm text-stone-500 hover:text-stone-900 hover:underline">
+            ← All proposals
           </Link>
           <h1 className="text-2xl font-semibold tracking-tight">{proposalTitle(p.intake)}</h1>
           <p className="text-sm text-stone-500">
@@ -169,8 +169,8 @@ function ProposalPage() {
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
-        <div className="space-y-4">
+      <div className="grid gap-6 lg:grid-cols-[1fr_380px] lg:grid-rows-[auto_1fr] lg:items-start">
+        <div className="order-2 space-y-4 lg:order-none lg:row-span-2">
           {p.status === "generating" && (
             <Card>
               <p className="flex items-center gap-2 text-sm">
@@ -202,7 +202,7 @@ function ProposalPage() {
           ))}
         </div>
 
-        <aside className="space-y-4">
+        <div className="order-1 space-y-4 lg:order-none">
           {p.last_error && !["sent", "exported"].includes(p.status) && (
             <ErrorBox
               title={`Last failure: ${p.last_error.action.replace(/_/g, " ")} (${fmtTime(p.last_error.at)})`}
@@ -212,6 +212,9 @@ function ProposalPage() {
 
           <NextStep p={p} role={user.role} issues={issues} busy={busy} act={act} appStatus={appStatus} />
           {["sent", "exported"].includes(p.status) && user.role === "salesperson" && <NewVersion id={p.id} />}
+        </div>
+
+        <aside className="order-3 space-y-4 lg:order-none">
           {["sent", "exported"].includes(p.status) && <ClientLink p={p} isManager={user.role === "manager"} busy={busy} act={act} />}
           {!locked && (
             <AddNotes

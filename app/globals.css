@@ -10,6 +10,16 @@ body {
   color: #1c1917;
 }
 
+/* Every control shows where the keyboard is. */
+:where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid #1c1917;
+  outline-offset: 2px;
+}
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offset: 0; }
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
 /* Proposal text rendered from markdown inside the app */
 .prose-proposal p { margin: 0.5rem 0; }
 .prose-proposal ul { list-style: disc; margin: 0.5rem 0 0.5rem 1.25rem; }

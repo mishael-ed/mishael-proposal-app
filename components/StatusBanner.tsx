@@ -34,7 +34,7 @@ export function StatusBanner() {
   const redirect = s.email === "email" ? s.email_redirect : null;
   if (!notes.length && !redirect) return null;
   return (
-    <div className="flex flex-wrap justify-center gap-2 border-b border-stone-200 bg-white px-6 py-2 text-center text-xs">
+    <div className="flex flex-wrap justify-center gap-1.5 border-b border-stone-200 bg-white px-4 py-1.5 text-center text-[11px] sm:gap-2 sm:px-6 sm:py-2 sm:text-xs">
       {redirect && <RedirectNote to={redirect} canEdit={isManager} onSaved={(to) => setS({ ...s, email_redirect: to })} />}
       {notes.map((n) => (
         <span key={n.text} className={`rounded px-2 py-1 font-medium ${n.tone}`}>

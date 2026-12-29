@@ -44,8 +44,8 @@ export function SectionCard({
 
   return (
     <article id={`section-${section.key}`} className="rounded-lg border border-stone-200 bg-white shadow-sm">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 px-4 py-2.5">
-        <div className="flex items-center gap-2">
+      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-stone-100 px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <h3 className="font-semibold">{section.title}</h3>
           <span title={badge.tip} className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${badge.cls}`}>
             {badge.label}
@@ -54,7 +54,7 @@ export function SectionCard({
           {gaps.length > 0 && <span className="rounded bg-amber-200 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900">{gaps.length} gap(s)</span>}
         </div>
         {!locked && !editing && (
-          <div className="flex gap-1">
+          <div className="ml-auto flex gap-1">
             {section.previous_content && section.source !== "intake" && (
               <Button variant="ghost" busy={busy === `undo:${section.key}`} disabled={!!busy} onClick={() => onSave(section.previous_content!)} title="Restore the previous version of this section">
                 Undo

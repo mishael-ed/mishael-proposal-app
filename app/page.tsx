@@ -40,7 +40,7 @@ export default function ProposalLog() {
     <AppShell>
       <div className="mb-5 flex items-end justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Proposal log</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Proposals</h1>
           <p className="text-sm text-stone-500">{isManager ? "The whole team's pipeline. Proposals waiting for your decision are at the top." : "Your proposals, their status, and who approved them."}</p>
         </div>
       </div>
@@ -114,13 +114,35 @@ export default function ProposalLog() {
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search by company, client, salesperson or status"
           aria-label="Search proposals"
-          className={`${inputCls} max-w-md sm:ml-auto`}
+          className={`${inputCls} w-full sm:ml-auto sm:max-w-md`}
         />
         </div>
       )}
       {proposals && proposals.length > 0 && shown.length === 0 && <p className="text-sm text-stone-500">{query ? `Nothing matches “${query}”${status ? ` under ${STATUS_LABEL[status].label}` : ""}.` : "No proposals with that status."}</p>}
       {shown.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white shadow-sm">
+        <ul className="space-y-2 sm:hidden">
+          {shown.map((p) => (
+            <li key={p.id}>
+              <Link href={`/proposals/${p.id}`} className="block rounded-lg border border-stone-200 bg-white p-3 shadow-sm active:bg-stone-50">
+                <span className="flex items-start justify-between gap-2">
+                  <span className="font-medium">{p.intake.company_name}</span>
+                  <span className={`shrink-0 rounded px-2 py-0.5 text-xs font-medium ${STATUS_LABEL[p.status].tone}`}>{STATUS_LABEL[p.status].label}</span>
+                </span>
+                <span className="mt-1 block text-sm text-stone-600">
+                  {p.intake.client_name ?? "Client name missing"} · {p.intake.salesperson_name}
+                </span>
+                <span className="mt-1 block text-xs text-stone-500">
+                  Updated {fmtTime(p.updated_at)}
+                  {p.approval?.approved_by ? ` · approved by ${p.approval.approved_by}` : ""}
+                  {waitingDays(p, now) ? ` · waiting ${waitingDays(p, now)} day(s)` : ""}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {shown.length > 0 && (
+        <div className="hidden overflow-x-auto rounded-lg border border-stone-200 bg-white shadow-sm sm:block">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-stone-200 bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
               <tr>
