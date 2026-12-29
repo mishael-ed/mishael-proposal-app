@@ -42,3 +42,13 @@ describe("G9: an expired session doesn't throw away typed text", () => {
     expect((await run("GET")).location.href).toMatch(/^\/login/);
   });
 });
+
+describe("notes on the use-my-notes screen are kept too", () => {
+  it("keeps the notes and what was last read, and counts them as unfinished work", () => {
+    const s = storage();
+    saveDraft(s, "a@x.com", { form: { company_name: "" }, material: "", notes: "Met Ngozi at Palm Ridge", notesRead: "Met Ngozi" });
+    expect(readDraft(s, "a@x.com")).toMatchObject({ notes: "Met Ngozi at Palm Ridge", notesRead: "Met Ngozi" });
+    saveDraft(s, "a@x.com", { form: { company_name: "" }, material: "", notes: " " });
+    expect(readDraft(s, "a@x.com")).toBeNull();
+  });
+});

@@ -6,7 +6,7 @@ import { DatePicker } from "@/components/DatePicker";
 import { useUser } from "@/components/useUser";
 import { Button, Card, ErrorBox, Field, inputCls } from "@/components/ui";
 import { TextFiles } from "@/components/TextFiles";
-import { TranscriptFill } from "@/components/TranscriptFill";
+import { TranscriptFill, useNotesReader } from "@/components/TranscriptFill";
 import { ScanFile } from "@/components/ScanFile";
 import { VoiceNote } from "@/components/VoiceNote";
 import { api, type ApiError } from "@/lib/client";
@@ -43,6 +43,14 @@ export default function NewProposal() {
   // Which values were read from call notes.
   const [fromCall, setFromCall] = useState<Partial<Record<IntakeKey, string>>>({});
   // Where the person is: the first choice, the notes screen, or one of the three form steps.
+  // The notes stay where they were left, and so does what they were last read into the form.
+  const [notes, setNotes] = useState("");
+  const [notesRead, setNotesRead] = useState("");
+  const [filledNote, setFilledNote] = useState<string | null>(null);
+  const reader = useNotesReader(form, (found) => {
+    setForm((f) => ({ ...f, ...found }));
+    setFromCall((c) => ({ ...c, ...found }));
+  });
   const [screen, setScreen] = useState<Screen>("choose");
   const [step, setStep] = useState(0);
   const [via, setVia] = useState<"choose" | "notes">("choose");
@@ -71,17 +79,22 @@ export default function NewProposal() {
       if (d) {
         setForm({ ...empty, ...d.form });
         setMaterial(d.material);
+        setNotes(d.notes ?? "");
+        setNotesRead(d.notesRead ?? "");
       }
       setRestored(true);
     });
     return () => clearTimeout(t);
   }, [email, restored]);
   useEffect(() => {
-    if (email && restored) saveDraft(localStorage, email, { form, material });
-  }, [email, restored, form, material]);
+    if (email && restored) saveDraft(localStorage, email, { form, material, notes, notesRead });
+  }, [email, restored, form, material, notes, notesRead]);
   const clear = () => {
     setForm(empty);
     setMaterial("");
+    setNotes("");
+    setNotesRead("");
+    setFilledNote(null);
     setFromCall({});
     go("choose");
   };
@@ -109,11 +122,11 @@ export default function NewProposal() {
         setStep(Math.min(...bad.map(stepOf)));
       }
       // A failed generation still created a record; take the user to it so they can retry.
-      if (r.error.proposal_id && email) saveDraft(localStorage, email, { form: empty, material: "" });
+      if (r.error.proposal_id && email) saveDraft(localStorage, email, { form: empty, material: "", notes: "", notesRead: "" });
       if (r.error.proposal_id) router.push(`/proposals/${r.error.proposal_id}`);
       return;
     }
-    if (email) saveDraft(localStorage, email, { form: empty, material: "" });
+    if (email) saveDraft(localStorage, email, { form: empty, material: "", notes: "", notesRead: "" });
     router.push(`/proposals/${r.data.proposal.id}${r.data.existing ? "?existing=1" : ""}`);
   };
 
@@ -127,7 +140,23 @@ export default function NewProposal() {
     );
   }
 
-  const draftExists = !!material.trim() || INTAKE_KEYS.some((k) => k !== "salesperson_name" && form[k].trim());
+  const hasForm = !!material.trim() || INTAKE_KEYS.some((k) => k !== "salesperson_name" && form[k].trim());
+  const draftExists = hasForm || !!notes.trim();
+  // Reads the notes into the form, then moves on. Notes already read are not read again, so hand edits are not overwritten.
+  const continueFromNotes = async () => {
+    setFilledNote(null);
+    if (notes.trim() && notes !== notesRead) {
+      const found = await reader.read(notes);
+      if (found === null) return;
+      setNotesRead(notes);
+      setFilledNote(
+        found
+          ? `We filled in ${found} field${found === 1 ? "" : "s"} from your notes. They are highlighted in green. Check them, and change anything that is wrong.`
+          : "Nothing in your notes could be matched to a field, so nothing was filled in. Fill the form in yourself.",
+      );
+    }
+    go("form", 0, "notes");
+  };
   const sample = (intake: Intake, text = "") => {
     setForm(toForm(intake));
     setMaterial(text);
@@ -164,7 +193,7 @@ export default function NewProposal() {
             <p className="mt-1 text-sm text-stone-500">How would you like to start?</p>
 
             {draftExists && (
-              <button type="button" onClick={() => go("form", 0, "choose")} className="lift mt-5 flex w-full items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-left">
+              <button type="button" onClick={() => (hasForm ? go("form", 0, "choose") : go("notes", 0, "choose"))} className="lift mt-5 flex w-full items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-left">
                 <span>
                   <span className="block font-semibold text-amber-950">Carry on with your unfinished proposal</span>
                   <span className="block text-sm text-amber-900">{form.company_name.trim() ? `For ${form.company_name.trim()}. ` : ""}What you typed was kept.</span>
@@ -216,18 +245,36 @@ export default function NewProposal() {
             <TranscriptFill
               form={form}
               material={material}
+              text={notes}
+              setText={setNotes}
+              reader={reader}
               onFill={(found) => {
                 setForm((f) => ({ ...f, ...found }));
                 setFromCall((c) => ({ ...c, ...found }));
               }}
             />
-            <div className="mt-6 flex items-center justify-between gap-3">
+            <p className="mt-5 flex gap-2 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+              <span aria-hidden="true">ⓘ</span>
+              <span>
+                {notes.trim()
+                  ? "When you click Continue, your notes are read and the form is filled in for you. You can check and change everything on the next screens."
+                  : "Nothing added yet. You can add notes above, or continue and fill the form in yourself."}
+              </span>
+            </p>
+            <div className="mt-4 flex items-center justify-between gap-3">
               <Button type="button" variant="ghost" onClick={() => go("choose")}>
                 ← Back
               </Button>
-              <Button type="button" onClick={() => go("form", 0, "notes")} className={Object.keys(fromCall).length ? "anim-glow" : ""}>
-                Continue to the form →
-              </Button>
+              <div className="flex items-center gap-2">
+                {reader.error && (
+                  <Button type="button" variant="secondary" onClick={() => go("form", 0, "notes")}>
+                    Continue without filling
+                  </Button>
+                )}
+                <Button type="button" busy={reader.busy} onClick={continueFromNotes}>
+                  {reader.busy ? "Reading your notes…" : "Continue to the form →"}
+                </Button>
+              </div>
             </div>
           </div>
         )}
@@ -238,6 +285,12 @@ export default function NewProposal() {
             <p className="mt-1 mb-5 text-sm text-stone-500">
               Anything you leave blank is marked as a gap in the draft, not guessed. Fields marked <span className="text-red-700">*</span> are required.
             </p>
+            {filledNote && step === 0 && (
+              <p className="anim-fade-up mb-4 flex gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+                <span aria-hidden="true">✓</span>
+                <span>{filledNote}</span>
+              </p>
+            )}
             <Stepper step={step} onGo={(i) => go("form", i)} />
 
             <div key={`form-${step}`} className={`mt-5 ${anim}`}>
