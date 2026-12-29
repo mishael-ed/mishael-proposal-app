@@ -13,6 +13,7 @@ import {
 import { CLIENT_VISIBLE, type KeptVersion, type QuestionAnswer, type Proposal, type ProposalStatus, type Section, type SectionKey, type User } from "../types";
 import { generateSections, regenerateSection } from "./ai";
 import { isStale, MAX_SECTION_CHARS } from "../limits";
+import { appendMaterial } from "../material";
 import { emailRedirect } from "./redirect";
 import { config, publicBaseUrl } from "./config";
 import { renderClientEmail, emailMode, sendEmail } from "./email";
@@ -358,6 +359,31 @@ export async function regenerate(id: string, key: SectionKey, body: Record<strin
     if (err.status !== 409) err.message += " The section is unchanged, so it's safe to try again.";
     throw err;
   }
+}
+
+/** More notes for an existing draft. They are used the next time a section is regenerated. */
+export async function addMaterial(id: string, body: Record<string, unknown>, user: User) {
+  requireSalesperson(user);
+  const store = getStore();
+  const p = await loadFor(store, id, user);
+  checkVersion(p, body.expected_version);
+  assertEditable(p);
+  const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Lagos" }).format(new Date());
+  const { material, error } = appendMaterial(p.supporting_material, body.text, date);
+  if (!material) throw new AppError("invalid_material", error!, 422);
+
+  // A different price in the new notes is asked about, and that holds back anything awaiting approval.
+  const question = notesPriceQuestion(material, p.intake.estimated_pricing);
+  const asks = !!question && !p.open_questions.includes(question);
+
+  const run = await Run.start(store, p.id, "add_material", user.email);
+  const saved = await store.updateProposal(p.id, p.version, {
+    supporting_material: material,
+    ...(asks ? { open_questions: [...p.open_questions, question], ...contentChangePatch(p) } : {}),
+  });
+  if (!saved) throw await run.fail(conflict());
+  await run.succeed(`Notes added (${(material.length - (p.supporting_material?.length ?? 0)).toLocaleString()} characters)${asks ? "; a different price was noticed" : ""}`);
+  return saved;
 }
 
 /** Records how an AI question was dealt with. It doesn't change what the client reads. */

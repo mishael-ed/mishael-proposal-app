@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { ActivityLog } from "@/components/ActivityLog";
+import { AddNotes } from "@/components/AddNotes";
 import { AppShell } from "@/components/AppShell";
 import { SectionCard } from "@/components/SectionCard";
 import { History } from "@/components/History";
@@ -204,6 +205,14 @@ function ProposalPage() {
           <NextStep p={p} role={user.role} issues={issues} busy={busy} act={act} appStatus={appStatus} />
           {["sent", "exported"].includes(p.status) && user.role === "salesperson" && <NewVersion id={p.id} />}
           {["sent", "exported"].includes(p.status) && <ClientLink p={p} isManager={user.role === "manager"} busy={busy} act={act} />}
+          {!locked && (
+            <AddNotes
+              key={p.id}
+              current={p.supporting_material}
+              busy={busy === "material"}
+              onAdd={(text) => act("material", "Couldn't add the information", `/api/proposals/${p.id}/material`, "POST", { text })}
+            />
+          )}
           <History versions={p.history ?? []} />
 
           {(p.open_questions.length > 0 || p.material_notes.length > 0 || p.supporting_material) && (

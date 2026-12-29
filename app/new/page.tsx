@@ -5,12 +5,13 @@ import { AppShell } from "@/components/AppShell";
 import { DatePicker } from "@/components/DatePicker";
 import { useUser } from "@/components/useUser";
 import { Button, Card, ErrorBox, Field, inputCls } from "@/components/ui";
+import { TextFiles } from "@/components/TextFiles";
 import { TranscriptFill } from "@/components/TranscriptFill";
 import { ScanFile } from "@/components/ScanFile";
 import { VoiceNote } from "@/components/VoiceNote";
 import { api, type ApiError } from "@/lib/client";
 import { readDraft, saveDraft } from "@/lib/form-draft";
-import { FIELD_LABELS, looksBinary, MAX_MATERIAL_CHARS, mergeFiles, REQUIRED_TO_GENERATE } from "@/lib/intake";
+import { FIELD_LABELS, MAX_MATERIAL_CHARS, mergeFiles, REQUIRED_TO_GENERATE } from "@/lib/intake";
 import { COMPLETE_SAMPLE, MATERIAL_SAMPLE_INTAKE, MATERIAL_SAMPLE_TEXT, MISSING_INFO_SAMPLE } from "@/lib/samples";
 import { INTAKE_KEYS, type Intake, type IntakeKey, type Proposal } from "@/lib/types";
 
@@ -34,7 +35,6 @@ export default function NewProposal() {
   const [material, setMaterial] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
-  const [fileNote, setFileNote] = useState<string | null>(null);
   // Which values came from a transcript, and which price or timeline the salesperson confirmed.
   const [fromCall, setFromCall] = useState<Partial<Record<IntakeKey, string>>>({});
   const [confirmed, setConfirmed] = useState<IntakeKey[]>([]);
@@ -68,25 +68,6 @@ export default function NewProposal() {
     setMaterial("");
     setFromCall({});
     setConfirmed([]);
-  };
-
-  const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
-    const files = [...(e.target.files ?? [])];
-    e.target.value = "";
-    const parts: { name: string; text: string }[] = [];
-    for (const f of files) {
-      if (!/\.(txt|md|csv)$/i.test(f.name) && !f.type.startsWith("text/")) {
-        setFileNote(`"${f.name}" isn't a text file. Paste its relevant parts instead (PDF and Word aren't read).`);
-        return;
-      }
-      const text = await f.text();
-      if (!text.trim()) return setFileNote(`"${f.name}" is empty, so nothing was added.`);
-      if (looksBinary(text)) return setFileNote(`"${f.name}" isn't readable text, so nothing was added.`);
-      parts.push({ name: f.name, text });
-    }
-    const merged = mergeFiles(material, parts);
-    setMaterial(merged.material);
-    setFileNote(`Added ${merged.added} file(s).${merged.duplicates.length ? ` Skipped ${merged.duplicates.join(", ")}: already added.` : ""}`);
   };
 
   const submit = async (e: FormEvent) => {
@@ -199,15 +180,17 @@ export default function NewProposal() {
             </div>
             <textarea rows={8} value={material} onChange={(e) => setMaterial(e.target.value)} className={inputCls} placeholder="Paste notes here…" />
             <div className="mt-2 flex items-center justify-between text-xs text-stone-500">
-              <label className="cursor-pointer underline">
-                Add .txt / .md files
-                <input type="file" accept=".txt,.md,.csv,text/*" multiple onChange={onFile} className="hidden" />
-              </label>
+              <TextFiles
+                onFiles={(files) => {
+                  const merged = mergeFiles(material, files);
+                  setMaterial(merged.material);
+                  return `Added ${merged.added} file(s).${merged.duplicates.length ? ` Skipped ${merged.duplicates.join(", ")}: already added.` : ""}`;
+                }}
+              />
               <span className={material.length > MAX_MATERIAL_CHARS ? "font-semibold text-red-700" : ""}>
                 {material.length.toLocaleString()} / {MAX_MATERIAL_CHARS.toLocaleString()}
               </span>
             </div>
-            {fileNote && <p className="mt-1 text-xs text-stone-600">{fileNote}</p>}
             {fieldErr("supporting_material") && <p className="mt-1 text-xs font-medium text-red-700">{fieldErr("supporting_material")}</p>}
           </Card>
         </div>

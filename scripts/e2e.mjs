@@ -140,6 +140,20 @@ as(MANAGER);
 check("scan: a manager can't use it", (await scan(png, "notes.png")).status === 403);
 as(SALES);
 
+// ---- adding information to an existing draft
+const base_ = (await call("POST", "/api/proposals", { intake: intake({ company_name: `Notes ${tag}` }) })).json.proposal;
+const add = (text, q) => call("POST", `/api/proposals/${base_.id}/material`, { text, ...ver(q) });
+r = await add("They also want training for the night shift.", base_);
+const noted = r.json?.proposal;
+check("notes: added to a draft without touching any section", r.status === 200 && /night shift/.test(noted.supporting_material) && JSON.stringify(noted.sections) === JSON.stringify(base_.sections), `HTTP ${r.status}`);
+check("notes: a stale page is refused", (await add("Another note.", base_)).status === 409);
+check("notes: an empty note is refused", (await add("  ", noted)).status === 422);
+r = await add("On the phone we said $9,999.", noted);
+check("notes: a different price becomes a question", r.status === 200 && r.json.proposal.open_questions.some((q) => /9,999/.test(q)));
+as(MANAGER);
+check("notes: a manager can't add them", (await add("x y z", r.json.proposal)).status === 403);
+as(SALES);
+
 // ---- 3. supporting material
 r = await call("POST", "/api/proposals", { intake: intake({ company_name: `Harbor ${tag}` }), supporting_material: "Call notes: they use Shopify; 60% of tickets are order status." });
 check("3. supporting material is accepted and its use reported", r.status === 201 && r.json.proposal.material_notes.length > 0, r.json?.proposal?.material_notes?.[0]?.slice(0, 60));
