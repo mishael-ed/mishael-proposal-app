@@ -243,7 +243,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
 
         <StatusBanner />
-        <main id="main" className="anim-fade-up w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
+        <main id="main" className="anim-fade-up mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
           {children}
         </main>
       </div>
