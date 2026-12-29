@@ -169,8 +169,8 @@ function ProposalPage() {
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_380px] lg:grid-rows-[auto_1fr] lg:items-start">
-        <div className="order-2 space-y-4 lg:order-none lg:row-span-2">
+      <div className="grid gap-6 xl:grid-cols-[1fr_380px] xl:grid-rows-[auto_1fr] xl:items-start">
+        <div className="order-2 space-y-4 xl:order-none xl:row-span-2">
           {p.status === "generating" && (
             <Card>
               <p className="flex items-center gap-2 text-sm">
@@ -202,7 +202,7 @@ function ProposalPage() {
           ))}
         </div>
 
-        <div className="order-1 space-y-4 lg:order-none">
+        <div className="order-1 space-y-4 xl:order-none">
           {p.last_error && !["sent", "exported"].includes(p.status) && (
             <ErrorBox
               title={`Last failure: ${p.last_error.action.replace(/_/g, " ")} (${fmtTime(p.last_error.at)})`}
@@ -214,7 +214,7 @@ function ProposalPage() {
           {["sent", "exported"].includes(p.status) && user.role === "salesperson" && <NewVersion id={p.id} />}
         </div>
 
-        <aside className="order-3 space-y-4 lg:order-none">
+        <aside className="order-3 space-y-4 xl:order-none">
           {["sent", "exported"].includes(p.status) && <ClientLink p={p} isManager={user.role === "manager"} busy={busy} act={act} />}
           {!locked && (
             <AddNotes

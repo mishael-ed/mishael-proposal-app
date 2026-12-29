@@ -105,7 +105,7 @@ export default function NewProposal() {
 
   return (
     <AppShell>
-      <form onSubmit={submit} className="grid gap-6 lg:grid-cols-[1fr_380px]">
+      <form onSubmit={submit} className="grid gap-6 xl:grid-cols-[1fr_380px]">
         <div className="space-y-5">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">New proposal</h1>
@@ -192,7 +192,7 @@ export default function NewProposal() {
           </Card>
         </div>
 
-        <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
+        <aside className="space-y-4 xl:sticky xl:top-6 xl:self-start">
           <Card title="Generate">
             {missingRecommended.length > 0 ? (
               <div className="mb-3 rounded-md bg-amber-50 p-3 text-xs text-amber-900">
