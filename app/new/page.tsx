@@ -9,6 +9,7 @@ import { TextFiles } from "@/components/TextFiles";
 import { TranscriptFill, useNotesReader } from "@/components/TranscriptFill";
 import { ScanFile } from "@/components/ScanFile";
 import { VoiceNote } from "@/components/VoiceNote";
+import { confirmDialog } from "@/components/confirm";
 import { api, type ApiError } from "@/lib/client";
 import { readDraft, saveDraft } from "@/lib/form-draft";
 import { FIELD_LABELS, MAX_MATERIAL_CHARS, mergeFiles, REQUIRED_TO_GENERATE } from "@/lib/intake";
@@ -101,6 +102,12 @@ export default function NewProposal() {
     setFromCall({});
     setError(null);
     reader.reset();
+  };
+  const startOver = async () => {
+    const ok = await confirmDialog({ title: "Clear the form and start over?", message: "Everything you have typed or filled in from notes will be removed.", confirmLabel: "Clear it", cancelLabel: "Keep it", danger: true });
+    if (!ok) return;
+    startFresh();
+    go("form", 0);
   };
   const clear = () => {
     setForm(empty);
@@ -297,7 +304,13 @@ export default function NewProposal() {
 
         {screen === "form" && (
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">New proposal</h1>
+            <div className="flex items-start justify-between gap-3">
+              <h1 className="text-2xl font-semibold tracking-tight">New proposal</h1>
+              <button type="button" onClick={startOver} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-sm font-medium text-stone-700 shadow-sm hover:bg-stone-50">
+                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /></svg>
+                Clear and start over
+              </button>
+            </div>
             <p className="mt-1 mb-5 text-sm text-stone-500">
               Anything you leave blank is marked as a gap in the draft, not guessed. Fields marked <span className="text-red-700">*</span> are required.
             </p>
