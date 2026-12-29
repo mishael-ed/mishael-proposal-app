@@ -127,6 +127,19 @@ check("2. a proposal with gaps can't be submitted for approval", r.status === 42
 r = await call("POST", "/api/proposals", { intake: intake({ company_name: `Bad ${tag}`, client_email: "not-an-email", date_of_call: "2026-13-45" }) });
 check("2. bad email and impossible date rejected", r.status === 422 && r.json.error.fields.client_email && r.json.error.fields.date_of_call);
 
+// ---- scanning a photo or PDF
+const scan = async (bytes, name) => { const body = new FormData(); body.append("file", new Blob([bytes]), name); const res = await fetch(`${BASE}/api/ocr`, { method: "POST", headers: { Cookie: cookie }, body }); return { status: res.status, json: await res.json() }; };
+const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 0]);
+r = await scan(png, "notes.png");
+check("scan: a photo returns its text", r.status === 200 && /image\/png/.test(r.json.text), `HTTP ${r.status}`);
+r = await scan(new TextEncoder().encode("plain words"), "notes.pdf");
+check("scan: a file that only claims to be a PDF is refused", r.status === 422);
+r = await scan(new Uint8Array(4 * 1024 * 1024 + 1), "big.png");
+check("scan: an oversized file is refused", r.status === 413);
+as(MANAGER);
+check("scan: a manager can't use it", (await scan(png, "notes.png")).status === 403);
+as(SALES);
+
 // ---- 3. supporting material
 r = await call("POST", "/api/proposals", { intake: intake({ company_name: `Harbor ${tag}` }), supporting_material: "Call notes: they use Shopify; 60% of tickets are order status." });
 check("3. supporting material is accepted and its use reported", r.status === 201 && r.json.proposal.material_notes.length > 0, r.json?.proposal?.material_notes?.[0]?.slice(0, 60));

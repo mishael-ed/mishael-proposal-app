@@ -10,7 +10,7 @@ import { Button, Card, ErrorBox } from "./ui";
  * Reads a call transcript and offers intake values, each with the line it came from.
  * Ordinary fields are filled if empty; price and timeline wait for a click.
  */
-export function TranscriptFill({ form, onFill }: { form: Record<IntakeKey, string>; onFill: (values: Partial<Record<IntakeKey, string>>, confirmed?: IntakeKey) => void }) {
+export function TranscriptFill({ form, material, onFill }: { form: Record<IntakeKey, string>; material: string; onFill: (values: Partial<Record<IntakeKey, string>>, confirmed?: IntakeKey) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const [result, setResult] = useState<Suggestion[] | null>(null);
@@ -24,8 +24,15 @@ export function TranscriptFill({ form, onFill }: { form: Record<IntakeKey, strin
     setResult(null);
     setNote(null);
     if (!/\.(txt|vtt)$/i.test(file.name)) return setNote(`"${file.name}" isn't a .txt or .vtt transcript. Audio and video aren't read.`);
+    await offer(await file.text());
+  };
+
+  const offer = async (text: string) => {
+    setError(null);
+    setResult(null);
+    setNote(null);
     setBusy(true);
-    const r = await api<{ suggestions: Suggestion[] }>("/api/transcript", { method: "POST", body: { text: await file.text() } });
+    const r = await api<{ suggestions: Suggestion[] }>("/api/transcript", { method: "POST", body: { text } });
     setBusy(false);
     if (!r.ok) return setError(r.error);
     setResult(r.data.suggestions);
@@ -39,6 +46,11 @@ export function TranscriptFill({ form, onFill }: { form: Record<IntakeKey, strin
         {busy ? "Reading the transcript…" : "Choose transcript"}
         <input type="file" accept=".txt,.vtt,text/plain,text/vtt" onChange={read} className="hidden" />
       </label>
+      {material.trim() && (
+        <Button type="button" variant="secondary" className="ml-2" disabled={busy} onClick={() => offer(material)}>
+          Use my supporting material
+        </Button>
+      )}
       {note && <p className="mt-2 text-xs font-medium text-red-700">{note}</p>}
       {error && <div className="mt-3"><ErrorBox error={error} title="Couldn't read the transcript" /></div>}
       {result && !result.length && <p className="mt-2 text-sm text-stone-600">Nothing could be traced to the transcript, so no fields were filled.</p>}

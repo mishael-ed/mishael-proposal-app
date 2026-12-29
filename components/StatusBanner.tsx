@@ -34,7 +34,7 @@ export function StatusBanner() {
   const redirect = s.email === "email" ? s.email_redirect : null;
   if (!notes.length && !redirect) return null;
   return (
-    <div className="flex flex-wrap gap-2 border-b border-stone-200 bg-white px-6 py-2 text-xs">
+    <div className="flex flex-wrap justify-center gap-2 border-b border-stone-200 bg-white px-6 py-2 text-center text-xs">
       {redirect && <RedirectNote to={redirect} canEdit={isManager} onSaved={(to) => setS({ ...s, email_redirect: to })} />}
       {notes.map((n) => (
         <span key={n.text} className={`rounded px-2 py-1 font-medium ${n.tone}`}>
@@ -64,7 +64,7 @@ function RedirectNote({ to, canEdit, onSaved }: { to: string; canEdit: boolean; 
 
   const button = "rounded border border-amber-300 bg-white px-2 py-0.5 font-medium hover:bg-amber-50 disabled:opacity-50";
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded bg-amber-100 px-2 py-1 font-medium text-amber-900">
+    <div className="flex flex-wrap items-center justify-center gap-2 rounded bg-amber-100 px-2 py-1 font-medium text-amber-900">
       {draft === null ? (
         <>
           <span>Test setup: every client email goes to {to}, not to the client.</span>

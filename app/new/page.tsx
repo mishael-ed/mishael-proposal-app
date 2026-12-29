@@ -6,6 +6,8 @@ import { DatePicker } from "@/components/DatePicker";
 import { useUser } from "@/components/useUser";
 import { Button, Card, ErrorBox, Field, inputCls } from "@/components/ui";
 import { TranscriptFill } from "@/components/TranscriptFill";
+import { ScanFile } from "@/components/ScanFile";
+import { VoiceNote } from "@/components/VoiceNote";
 import { api, type ApiError } from "@/lib/client";
 import { readDraft, saveDraft } from "@/lib/form-draft";
 import { FIELD_LABELS, looksBinary, MAX_MATERIAL_CHARS, mergeFiles, REQUIRED_TO_GENERATE } from "@/lib/intake";
@@ -135,6 +137,7 @@ export default function NewProposal() {
 
           <TranscriptFill
             form={form}
+            material={material}
             onFill={(found, confirmedKey) => {
               setForm((f) => ({ ...f, ...found }));
               setFromCall((c) => ({ ...c, ...found }));
@@ -183,6 +186,17 @@ export default function NewProposal() {
               Call notes, an old proposal, internal context. Claude uses the relevant parts and tells you what it used. Text only, up to{" "}
               {MAX_MATERIAL_CHARS.toLocaleString()} characters.
             </p>
+            <div className="mb-3 grid gap-3 sm:grid-cols-2">
+              <ScanFile
+                onText={(name, text) => {
+                  const merged = mergeFiles(material, [{ name, text }]);
+                  // Added to whatever is there now, in case something was typed while it was reading.
+                  setMaterial((m) => mergeFiles(m, [{ name, text }]).material);
+                  return merged.added ? `Added the text from "${name}" below.` : `"${name}" is already in the box.`;
+                }}
+              />
+              <VoiceNote onText={(said) => setMaterial((m) => (m && !m.endsWith("\n") ? `${m} ${said}` : `${m}${said}`))} />
+            </div>
             <textarea rows={8} value={material} onChange={(e) => setMaterial(e.target.value)} className={inputCls} placeholder="Paste notes here…" />
             <div className="mt-2 flex items-center justify-between text-xs text-stone-500">
               <label className="cursor-pointer underline">
