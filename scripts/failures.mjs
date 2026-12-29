@@ -64,7 +64,7 @@ try {
     check(`AI ${mode}: named error, record marked failed, nothing half-saved`, r.json?.error?.code === code && p?.status === "generation_failed" && p.sections.length === 0, `${r.json?.error?.code} / ${p?.status} / ${said(r)}`);
     if (mode === "bad_key") {
       aiMode = "ok";
-      const again = await call("POST", `/api/proposals/${p.id}/generate`, { expected_version: p.version });
+      const again = await call("POST", `/api/proposals/${p.id}/generate`, { expected_version: p.version, confirm_repeat: true });
       check("AI: retry after the fault is fixed completes the same record", again.json?.proposal?.status === "draft" && again.json.proposal.id === p.id, `HTTP ${again.status}: ${again.json?.proposal?.status}`);
     }
   }
@@ -78,13 +78,13 @@ try {
   await login("m@example.com");
   p = (await call("POST", `/api/proposals/${p.id}/decision`, { decision: "approve", expected_version: p.version })).json.proposal;
   as("s@example.com");
-  let r = await call("POST", `/api/proposals/${p.id}/send`, { expected_version: p.version });
+  let r = await call("POST", `/api/proposals/${p.id}/send`, { expected_version: p.version, confirm_repeat: true });
   p = await record(p.id);
   check("bad email key: stays approved, nothing recorded as sent", r.json?.error?.code === "email_failed" && p.status === "approved" && !p.delivery, `${p.status} / ${said(r)}`);
   await start({});
   await login("s@example.com");
   p = await record(p.id);
-  r = await call("POST", `/api/proposals/${p.id}/send`, { expected_version: p.version });
+  r = await call("POST", `/api/proposals/${p.id}/send`, { expected_version: p.version, confirm_repeat: true });
   check("bad email key: sending works once it is fixed", ["sent", "exported"].includes(r.json?.proposal?.status), `HTTP ${r.status}: ${r.json?.proposal?.status}`);
 
   // ---- database unavailable

@@ -326,11 +326,11 @@ async function approvedProposal(name) {
 const reload = async (x) => (await call("GET", `/api/proposals/${x.id}`)).json.proposal;
 
 // ---- sending the same client another proposal asks first
-let again = await approvedProposal("Repeat");
-r = await call("POST", `/api/proposals/${again.id}/send`, { ...ver(again), confirm_repeat: false });
+const repeat = await approvedProposal("Repeat");
+r = await call("POST", `/api/proposals/${repeat.id}/send`, { ...ver(repeat), confirm_repeat: false });
 check("repeat: an earlier client gets a warning", r.status === 409 && r.json.error.code === "sent_before", r.json?.error?.code);
-check("repeat: nothing is sent without confirming", (await reload(again)).status === "approved");
-r = await call("POST", `/api/proposals/${again.id}/send`, { ...ver(again), confirm_repeat: true });
+check("repeat: nothing is sent without confirming", (await reload(repeat)).status === "approved");
+r = await call("POST", `/api/proposals/${repeat.id}/send`, { ...ver(repeat), confirm_repeat: true });
 check("repeat: confirmed, it sends", r.status === 200, r.status);
 
 // ---- a stale page can't skip the check by leaving the version out
