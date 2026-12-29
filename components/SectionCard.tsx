@@ -73,7 +73,7 @@ export function SectionCard({
       </header>
 
       {regenOpen && !editing && !locked && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-stone-100 bg-violet-50/50 px-4 py-2">
+        <div className="anim-fade-up flex flex-wrap items-center gap-2 border-b border-stone-100 bg-violet-50/50 px-4 py-2">
           <input
             value={instruction}
             onChange={(e) => setInstruction(e.target.value)}

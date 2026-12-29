@@ -50,8 +50,8 @@ export default function ProposalLog() {
             <p className="text-sm text-stone-500">Nothing to review right now.</p>
           ) : (
             <ul className="divide-y divide-stone-100">
-              {waiting.map((p) => (
-                <li key={p.id}>
+              {waiting.map((p, i) => (
+                <li key={p.id} className="anim-fade-up" style={{ animationDelay: `${Math.min(i, 6) * 60}ms` }}>
                   <Link href={`/proposals/${p.id}`} className="-mx-2 flex flex-wrap items-center justify-between gap-2 rounded-md px-2 py-2 text-sm hover:bg-stone-50">
                     <span>
                       <span className="font-medium">{p.intake.company_name}</span>
@@ -121,8 +121,8 @@ export default function ProposalLog() {
       {proposals && proposals.length > 0 && shown.length === 0 && <p className="text-sm text-stone-500">{query ? `Nothing matches “${query}”${status ? ` under ${STATUS_LABEL[status].label}` : ""}.` : "No proposals with that status."}</p>}
       {shown.length > 0 && (
         <ul className="space-y-2 sm:hidden">
-          {shown.map((p) => (
-            <li key={p.id}>
+          {shown.map((p, i) => (
+            <li key={p.id} className="anim-fade-up" style={{ animationDelay: `${Math.min(i, 8) * 45}ms` }}>
               <Link href={`/proposals/${p.id}`} className="block rounded-lg border border-stone-200 bg-white p-3 shadow-sm active:bg-stone-50">
                 <span className="flex items-start justify-between gap-2">
                   <span className="font-medium">{p.intake.company_name}</span>
@@ -155,8 +155,8 @@ export default function ProposalLog() {
               </tr>
             </thead>
             <tbody>
-              {shown.map((p) => (
-                <tr key={p.id} onClick={(e) => openRow(e, p.id)} className="cursor-pointer border-b border-stone-100 last:border-0 hover:bg-stone-50">
+              {shown.map((p, i) => (
+                <tr key={p.id} style={{ animationDelay: `${Math.min(i, 10) * 35}ms` }} onClick={(e) => openRow(e, p.id)} className="anim-fade-in cursor-pointer border-b border-stone-100 last:border-0 hover:bg-stone-50">
                   <td className="px-4 py-2 font-medium">
                     <Link href={`/proposals/${p.id}`} className="hover:underline">
                       {p.intake.company_name}

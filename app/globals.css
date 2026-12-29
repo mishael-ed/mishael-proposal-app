@@ -16,8 +16,33 @@ body {
   outline-offset: 2px;
 }
 input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offset: 0; }
+/* ---- Motion. Short, soft, and switched off for anyone who asks for less. */
+@keyframes fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pop-in { 0% { opacity: 0; transform: scale(0.5); } 65% { transform: scale(1.15); } 100% { opacity: 1; transform: none; } }
+@keyframes menu-pop { from { opacity: 0; transform: translateY(6px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes slide-right { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes step-forward { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+@keyframes step-back { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
+@keyframes glow { 0% { box-shadow: 0 0 0 0 rgba(28, 25, 23, 0.25); } 100% { box-shadow: 0 0 0 10px rgba(28, 25, 23, 0); } }
+.anim-fade-up { animation: fade-up 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.anim-fade-in { animation: fade-in 0.25s ease both; }
+.anim-pop-in { animation: pop-in 0.35s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+.anim-menu-pop { animation: menu-pop 0.16s ease-out both; transform-origin: bottom left; }
+.anim-slide-right { animation: slide-right 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.anim-step-forward { animation: step-forward 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.anim-step-back { animation: step-back 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.anim-glow { animation: glow 0.9s ease-out 1; }
+
+/* Everything clickable gives a little: it dips when pressed, and buttons lift a touch on hover. */
+button, a { transition: transform 0.12s ease, box-shadow 0.2s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease; }
+button:not(:disabled):not(.no-press):active, a.press:active { transform: scale(0.97); }
+.lift { transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease; }
+.lift:hover { transform: translateY(-3px); box-shadow: 0 10px 24px -10px rgba(28, 25, 23, 0.25); border-color: #a8a29e; }
+.lift:active { transform: translateY(-1px) scale(0.99); }
+
 @media (prefers-reduced-motion: reduce) {
-  * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  * { animation-duration: 0.01ms !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
 }
 
 /* Proposal text rendered from markdown inside the app */

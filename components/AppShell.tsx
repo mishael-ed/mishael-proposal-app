@@ -110,9 +110,9 @@ function AccountCard({ user, collapsed, signOut }: { user: User; collapsed: bool
   const role = user.role === "manager" ? "Manager" : "Salesperson";
   return (
     <div className="relative">
-      {open && <button type="button" aria-label="Close the account menu" className="fixed inset-0 z-40 cursor-default" onClick={() => setOpen(false)} />}
+      {open && <button type="button" aria-label="Close the account menu" className="no-press fixed inset-0 z-40 cursor-default" onClick={() => setOpen(false)} />}
       {open && (
-        <div role="menu" className={`absolute bottom-full z-50 mb-2 rounded-lg border border-stone-200 bg-white p-1 shadow-lg ${collapsed ? "left-0 w-44" : "inset-x-0"}`}>
+        <div role="menu" className={`anim-menu-pop absolute bottom-full z-50 mb-2 rounded-lg border border-stone-200 bg-white p-1 shadow-lg ${collapsed ? "left-0 w-44" : "inset-x-0"}`}>
           <p className="px-3 py-2 text-xs text-stone-500">
             Signed in as {user.name}
             <span className="block break-all">{user.email}</span>
@@ -211,7 +211,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         Skip to the content
       </a>
 
-      <aside className={`sticky top-0 hidden h-screen shrink-0 border-r border-stone-200 bg-white lg:block ${collapsed ? "w-[72px]" : "w-60"}`}>
+      <aside className={`sticky top-0 hidden h-screen shrink-0 overflow-x-clip border-r border-stone-200 bg-white transition-[width] duration-300 ease-out lg:block ${collapsed ? "w-[72px]" : "w-60"}`}>
         <SidebarBody user={user} path={path} collapsed={collapsed} onToggle={toggle} signOut={signOut} />
       </aside>
 
@@ -232,8 +232,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         {menuOpen && (
           <div className="fixed inset-0 z-40 lg:hidden">
-            <button type="button" aria-label="Close the menu" className="absolute inset-0 bg-stone-900/40" onClick={() => setOpenAt(null)} />
-            <div role="dialog" aria-modal="true" aria-label="Menu" className="absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-white shadow-xl">
+            <button type="button" aria-label="Close the menu" className="no-press anim-fade-in absolute inset-0 bg-stone-900/40" onClick={() => setOpenAt(null)} />
+            <div role="dialog" aria-modal="true" aria-label="Menu" className="anim-slide-right absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-white shadow-xl">
               <button type="button" aria-label="Close the menu" onClick={() => setOpenAt(null)} className="absolute right-2 top-3 rounded-md p-2 text-stone-500 hover:bg-stone-100">
                 <CloseIcon />
               </button>
@@ -243,7 +243,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
 
         <StatusBanner />
-        <main id="main" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
+        <main id="main" className="anim-fade-up w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
           {children}
         </main>
       </div>

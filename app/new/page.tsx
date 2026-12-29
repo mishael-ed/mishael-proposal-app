@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
 import { DatePicker } from "@/components/DatePicker";
 import { useUser } from "@/components/useUser";
@@ -23,6 +23,11 @@ const HINTS: Partial<Record<IntakeKey, string>> = {
   proposed_timeline: "Copied into the proposal exactly as written.",
   estimated_pricing: "Copied into the proposal exactly as written. The AI never writes or changes prices.",
 };
+type Screen = "choose" | "notes" | "form";
+const CLIENT_KEYS: string[] = ["client_name", "client_email", "company_name", "date_of_call", "salesperson_name"];
+const NEEDS_KEYS: string[] = ["client_needs_summary", "project_scope", "goals_and_objectives", "recommended_services", "proposed_timeline", "estimated_pricing"];
+/** Which form step holds a field, so an error can take the person to it. */
+const stepOf = (field: string) => (CLIENT_KEYS.includes(field) ? 0 : NEEDS_KEYS.includes(field) ? 1 : 2);
 const LONG: IntakeKey[] = ["client_needs_summary", "project_scope", "goals_and_objectives", "recommended_services"];
 
 const empty = Object.fromEntries(INTAKE_KEYS.map((k) => [k, ""])) as Record<IntakeKey, string>;
@@ -37,6 +42,18 @@ export default function NewProposal() {
   const [error, setError] = useState<ApiError | null>(null);
   // Which values were read from call notes.
   const [fromCall, setFromCall] = useState<Partial<Record<IntakeKey, string>>>({});
+  // Where the person is: the first choice, the notes screen, or one of the three form steps.
+  const [screen, setScreen] = useState<Screen>("choose");
+  const [step, setStep] = useState(0);
+  const [via, setVia] = useState<"choose" | "notes">("choose");
+  const [dir, setDir] = useState<"forward" | "back">("forward");
+  const go = (to: Screen, toStep = 0, from?: "choose" | "notes") => {
+    setDir(to === "choose" || (to === "form" && toStep < step && screen === "form") ? "back" : "forward");
+    if (from) setVia(from);
+    setScreen(to);
+    setStep(toStep);
+  };
+  const own = (k: IntakeKey) => (fromCall[k] !== undefined && fromCall[k] === form[k] ? " ring-1 ring-emerald-300 bg-emerald-50/40" : "");
 
   const set = (k: IntakeKey) => (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
   const fieldErr = (k: string) => error?.fields?.[k];
@@ -66,10 +83,12 @@ export default function NewProposal() {
     setForm(empty);
     setMaterial("");
     setFromCall({});
+    go("choose");
   };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (step < 2) return go("form", step + 1);
     setBusy(true);
     setError(null);
     const r = await api<{ proposal: Proposal; existing: boolean }>("/api/proposals", {
@@ -84,6 +103,11 @@ export default function NewProposal() {
     if (!r.ok) {
       setBusy(false);
       setError(r.error);
+      const bad = Object.keys(r.error.fields ?? {});
+      if (bad.length) {
+        setScreen("form");
+        setStep(Math.min(...bad.map(stepOf)));
+      }
       // A failed generation still created a record; take the user to it so they can retry.
       if (r.error.proposal_id && email) saveDraft(localStorage, email, { form: empty, material: "" });
       if (r.error.proposal_id) router.push(`/proposals/${r.error.proposal_id}`);
@@ -103,135 +127,257 @@ export default function NewProposal() {
     );
   }
 
+  const draftExists = !!material.trim() || INTAKE_KEYS.some((k) => k !== "salesperson_name" && form[k].trim());
+  const sample = (intake: Intake, text = "") => {
+    setForm(toForm(intake));
+    setMaterial(text);
+    setFromCall({});
+    go("form", 2, "choose");
+  };
+  const anim = dir === "forward" ? "anim-step-forward" : "anim-step-back";
+
+  const fields = (keys: IntakeKey[], long: IntakeKey[] = LONG) =>
+    keys.map((k) => (
+      <Field key={k} label={FIELD_LABELS[k]} required={REQUIRED_TO_GENERATE.includes(k)} error={fieldErr(k)} hint={HINTS[k]}>
+        {k === "date_of_call" ? (
+          <DatePicker value={form[k]} onChange={(v) => setForm((f) => ({ ...f, date_of_call: v }))} />
+        ) : long.includes(k) ? (
+          <textarea rows={3} value={form[k]} onChange={set(k)} className={inputCls + own(k)} />
+        ) : (
+          <input
+            type={k === "client_email" ? "email" : "text"}
+            value={values[k]}
+            onChange={set(k)}
+            readOnly={k === "salesperson_name"}
+            className={`${inputCls} read-only:bg-stone-100 read-only:text-stone-500${own(k)}`}
+          />
+        )}
+      </Field>
+    ));
+
   return (
     <AppShell>
-      <form onSubmit={submit} className="grid gap-6 xl:grid-cols-[1fr_380px]">
-        <div className="space-y-5">
+      <form onSubmit={submit} className="mx-auto max-w-3xl">
+        {screen === "choose" && (
+          <div key="choose" className={anim}>
+            <h1 className="text-2xl font-semibold tracking-tight">New proposal</h1>
+            <p className="mt-1 text-sm text-stone-500">How would you like to start?</p>
+
+            {draftExists && (
+              <button type="button" onClick={() => go("form", 0, "choose")} className="lift mt-5 flex w-full items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-left">
+                <span>
+                  <span className="block font-semibold text-amber-950">Carry on with your unfinished proposal</span>
+                  <span className="block text-sm text-amber-900">{form.company_name.trim() ? `For ${form.company_name.trim()}. ` : ""}What you typed was kept.</span>
+                </span>
+                <span aria-hidden="true" className="text-xl text-amber-900">→</span>
+              </button>
+            )}
+
+            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              <button type="button" onClick={() => go("form", 0, "choose")} className="lift group flex flex-col rounded-xl border border-stone-200 bg-white p-6 text-left shadow-sm">
+                <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-stone-900 text-white transition group-hover:rotate-[-6deg] group-hover:scale-110">
+                  <PencilIcon />
+                </span>
+                <span className="text-lg font-semibold">Fill in the form</span>
+                <span className="mt-1 text-sm text-stone-600">Type in what you learned on the call, a few short steps at a time.</span>
+                <span className="mt-4 text-sm font-medium text-stone-900">Start typing <span className="inline-block transition group-hover:translate-x-1">→</span></span>
+              </button>
+              <button type="button" onClick={() => go("notes", 0, "choose")} className="lift group flex flex-col rounded-xl border border-stone-200 bg-white p-6 text-left shadow-sm">
+                <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-violet-600 text-white transition group-hover:rotate-6 group-hover:scale-110">
+                  <SparkIcon />
+                </span>
+                <span className="text-lg font-semibold">Use my notes</span>
+                <span className="mt-1 text-sm text-stone-600">Add a call transcript, a photo or PDF of notes, or a voice note, and the form fills itself in for you to check.</span>
+                <span className="mt-4 text-sm font-medium text-stone-900">Add my notes <span className="inline-block transition group-hover:translate-x-1">→</span></span>
+              </button>
+            </div>
+
+            <div className="mt-8 border-t border-stone-200 pt-4">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Or try a sample</p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="secondary" onClick={() => sample(COMPLETE_SAMPLE)}>
+                  Complete intake
+                </Button>
+                <Button type="button" variant="secondary" onClick={() => sample(MISSING_INFO_SAMPLE)}>
+                  Missing information
+                </Button>
+                <Button type="button" variant="secondary" onClick={() => sample(MATERIAL_SAMPLE_INTAKE, MATERIAL_SAMPLE_TEXT)}>
+                  With supporting material
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {screen === "notes" && (
+          <div key="notes" className={anim}>
+            <h1 className="text-2xl font-semibold tracking-tight">Use my notes</h1>
+            <p className="mt-1 mb-5 text-sm text-stone-500">Add your notes, and the form fills itself in. You check everything on the next screen.</p>
+            <TranscriptFill
+              form={form}
+              material={material}
+              onFill={(found) => {
+                setForm((f) => ({ ...f, ...found }));
+                setFromCall((c) => ({ ...c, ...found }));
+              }}
+            />
+            <div className="mt-6 flex items-center justify-between gap-3">
+              <Button type="button" variant="ghost" onClick={() => go("choose")}>
+                ← Back
+              </Button>
+              <Button type="button" onClick={() => go("form", 0, "notes")} className={Object.keys(fromCall).length ? "anim-glow" : ""}>
+                Continue to the form →
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {screen === "form" && (
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">New proposal</h1>
-            <p className="text-sm text-stone-500">
-              Fill in what you learned on the discovery call. Anything you leave blank is marked as a gap in the draft, not guessed. Fields marked <span className="text-red-700">*</span> are required.
+            <p className="mt-1 mb-5 text-sm text-stone-500">
+              Anything you leave blank is marked as a gap in the draft, not guessed. Fields marked <span className="text-red-700">*</span> are required.
             </p>
-          </div>
+            <Stepper step={step} onGo={(i) => go("form", i)} />
 
-          <TranscriptFill
-            form={form}
-            material={material}
-            onFill={(found) => {
-              setForm((f) => ({ ...f, ...found }));
-              setFromCall((c) => ({ ...c, ...found }));
-            }}
-          />
+            <div key={`form-${step}`} className={`mt-5 ${anim}`}>
+              {step === 0 && (
+                <Card title="Client and call">
+                  <div className="grid gap-4 sm:grid-cols-2">{fields(["client_name", "client_email", "company_name", "date_of_call", "salesperson_name"])}</div>
+                </Card>
+              )}
+              {step === 1 && (
+                <Card title="What they need">
+                  <div className="space-y-4">{fields(["client_needs_summary", "project_scope", "goals_and_objectives", "recommended_services", "proposed_timeline", "estimated_pricing"])}</div>
+                </Card>
+              )}
+              {step === 2 && (
+                <div className="space-y-5">
+                  <Card title="Supporting material (optional)">
+                    <p className="mb-2 text-xs text-stone-500">
+                      Call notes, an old proposal, internal context. Claude uses the relevant parts and tells you what it used. Text only, up to {MAX_MATERIAL_CHARS.toLocaleString()} characters.
+                    </p>
+                    <div className="mb-3 grid gap-3 sm:grid-cols-2">
+                      <ScanFile
+                        onText={(name, text) => {
+                          const merged = mergeFiles(material, [{ name, text }]);
+                          // Added to whatever is there now, in case something was typed while it was reading.
+                          setMaterial((m) => mergeFiles(m, [{ name, text }]).material);
+                          return merged.added ? `Added the text from "${name}" below.` : `"${name}" is already in the box.`;
+                        }}
+                      />
+                      <VoiceNote onText={(said) => setMaterial((m) => (m.trim() ? `${m.trimEnd()}\n${said}` : said))} />
+                    </div>
+                    <textarea rows={7} value={material} onChange={(e) => setMaterial(e.target.value)} className={inputCls} placeholder="Paste notes here…" />
+                    <div className="mt-2 flex items-center justify-between text-xs text-stone-500">
+                      <TextFiles
+                        onFiles={(files) => {
+                          const merged = mergeFiles(material, files);
+                          setMaterial(merged.material);
+                          return `Added ${merged.added} file(s).${merged.duplicates.length ? ` Skipped ${merged.duplicates.join(", ")}: already added.` : ""}`;
+                        }}
+                      />
+                      <span className={material.length > MAX_MATERIAL_CHARS ? "font-semibold text-red-700" : ""}>
+                        {material.length.toLocaleString()} / {MAX_MATERIAL_CHARS.toLocaleString()}
+                      </span>
+                    </div>
+                    {fieldErr("supporting_material") && <p className="mt-1 text-xs font-medium text-red-700">{fieldErr("supporting_material")}</p>}
+                  </Card>
 
-          <Card title="Client and call">
-            <div className="grid gap-4 sm:grid-cols-2">
-              {(["client_name", "client_email", "company_name", "date_of_call", "salesperson_name"] as IntakeKey[]).map((k) => (
-                <Field key={k} label={FIELD_LABELS[k]} required={REQUIRED_TO_GENERATE.includes(k)} error={fieldErr(k)} hint={HINTS[k]}>
-                  {k === "date_of_call" ? (
-                    <DatePicker value={form[k]} onChange={(v) => setForm((f) => ({ ...f, date_of_call: v }))} />
-                  ) : (
-                    <input
-                      type={k === "client_email" ? "email" : "text"}
-                      value={values[k]}
-                      onChange={set(k)}
-                      readOnly={k === "salesperson_name"}
-                      className={`${inputCls} read-only:bg-stone-100 read-only:text-stone-500`}
-                    />
-                  )}
-                </Field>
-              ))}
-            </div>
-          </Card>
-
-          <Card title="What they need">
-            <div className="space-y-4">
-              {(["client_needs_summary", "project_scope", "goals_and_objectives", "recommended_services", "proposed_timeline", "estimated_pricing"] as IntakeKey[]).map(
-                (k) => (
-                  <Field key={k} label={FIELD_LABELS[k]} required={REQUIRED_TO_GENERATE.includes(k)} error={fieldErr(k)} hint={HINTS[k]}>
-                    {LONG.includes(k) ? (
-                      <textarea rows={3} value={form[k]} onChange={set(k)} className={inputCls} />
+                  <Card title="Ready to generate?">
+                    {missingRecommended.length > 0 ? (
+                      <div className="rounded-md bg-amber-50 p-3 text-xs text-amber-900">
+                        <p className="font-semibold">Not provided yet: these will be marked as gaps</p>
+                        <ul className="mt-1 list-disc pl-4">
+                          {missingRecommended.map((k) => (
+                            <li key={k}>{FIELD_LABELS[k]}</li>
+                          ))}
+                        </ul>
+                      </div>
                     ) : (
-                      <input value={form[k]} onChange={set(k)} className={inputCls} />
+                      <p className="anim-pop-in text-sm text-emerald-700">✓ All fields filled in.</p>
                     )}
-                  </Field>
-                ),
+                    <p className="mt-3 text-xs text-stone-500">Nothing is sent to the client. You&apos;ll review and edit the draft, then a second person approves it.</p>
+                  </Card>
+                </div>
               )}
             </div>
-          </Card>
 
-          <Card title="Supporting material (optional)">
-            <p className="mb-2 text-xs text-stone-500">
-              Call notes, an old proposal, internal context. Claude uses the relevant parts and tells you what it used. Text only, up to{" "}
-              {MAX_MATERIAL_CHARS.toLocaleString()} characters.
-            </p>
-            <div className="mb-3 grid gap-3 sm:grid-cols-2">
-              <ScanFile
-                onText={(name, text) => {
-                  const merged = mergeFiles(material, [{ name, text }]);
-                  // Added to whatever is there now, in case something was typed while it was reading.
-                  setMaterial((m) => mergeFiles(m, [{ name, text }]).material);
-                  return merged.added ? `Added the text from "${name}" below.` : `"${name}" is already in the box.`;
-                }}
-              />
-              <VoiceNote onText={(said) => setMaterial((m) => (m.trim() ? `${m.trimEnd()}\n${said}` : said))} />
-            </div>
-            <textarea rows={8} value={material} onChange={(e) => setMaterial(e.target.value)} className={inputCls} placeholder="Paste notes here…" />
-            <div className="mt-2 flex items-center justify-between text-xs text-stone-500">
-              <TextFiles
-                onFiles={(files) => {
-                  const merged = mergeFiles(material, files);
-                  setMaterial(merged.material);
-                  return `Added ${merged.added} file(s).${merged.duplicates.length ? ` Skipped ${merged.duplicates.join(", ")}: already added.` : ""}`;
-                }}
-              />
-              <span className={material.length > MAX_MATERIAL_CHARS ? "font-semibold text-red-700" : ""}>
-                {material.length.toLocaleString()} / {MAX_MATERIAL_CHARS.toLocaleString()}
-              </span>
-            </div>
-            {fieldErr("supporting_material") && <p className="mt-1 text-xs font-medium text-red-700">{fieldErr("supporting_material")}</p>}
-          </Card>
-        </div>
-
-        <aside className="space-y-4 xl:sticky xl:top-6 xl:self-start">
-          <Card title="Generate">
-            {missingRecommended.length > 0 ? (
-              <div className="mb-3 rounded-md bg-amber-50 p-3 text-xs text-amber-900">
-                <p className="font-semibold">Not provided yet: these will be marked as gaps</p>
-                <ul className="mt-1 list-disc pl-4">
-                  {missingRecommended.map((k) => (
-                    <li key={k}>{FIELD_LABELS[k]}</li>
-                  ))}
-                </ul>
+            {error && (
+              <div className="mt-4">
+                <ErrorBox error={error} title="Couldn't generate" />
               </div>
-            ) : (
-              <p className="mb-3 text-xs text-emerald-700">All fields filled in.</p>
             )}
-            {error && <div className="mb-3"><ErrorBox error={error} title="Couldn't generate" /></div>}
-            <Button type="submit" busy={busy} className="w-full py-2">
-              {busy ? "Claude is drafting… (up to a minute)" : "Generate draft proposal"}
-            </Button>
-            <p className="mt-2 text-xs text-stone-500">
-              Nothing is sent to the client. You&apos;ll review and edit the draft, then a second person approves it.
-            </p>
-          </Card>
-          <button type="button" onClick={clear} className="text-xs text-stone-500 underline">
-            Clear the form
-          </button>
-          <Card title="Samples for testing">
-            <div className="flex flex-col gap-2">
-              <Button type="button" variant="secondary" onClick={() => (setForm(toForm(COMPLETE_SAMPLE)), setMaterial(""))}>
-                Complete intake
+
+            <div className="mt-6 flex items-center justify-between gap-3">
+              <Button type="button" variant="ghost" onClick={() => (step === 0 ? go(via) : go("form", step - 1))}>
+                ← Back
               </Button>
-              <Button type="button" variant="secondary" onClick={() => (setForm(toForm(MISSING_INFO_SAMPLE)), setMaterial(""))}>
-                Missing information
-              </Button>
-              <Button type="button" variant="secondary" onClick={() => (setForm(toForm(MATERIAL_SAMPLE_INTAKE)), setMaterial(MATERIAL_SAMPLE_TEXT))}>
-                With supporting material
-              </Button>
+              {step < 2 ? (
+                <Button type="button" onClick={() => go("form", step + 1)}>
+                  Next →
+                </Button>
+              ) : (
+                <Button type="submit" busy={busy} className="px-5 py-2.5">
+                  {busy ? "Claude is drafting… (up to a minute)" : "Generate draft proposal"}
+                </Button>
+              )}
             </div>
-          </Card>
-        </aside>
+            <div className="mt-4 text-center">
+              <button type="button" onClick={clear} className="text-xs text-stone-500 underline hover:text-stone-800">
+                Clear the form and start again
+              </button>
+            </div>
+          </div>
+        )}
       </form>
     </AppShell>
   );
 }
+
+const STEPS = ["Client and call", "What they need", "Extra material"];
+
+/** Where you are in the form: three steps with a bar that fills as you go. Each step can be clicked. */
+function Stepper({ step, onGo }: { step: number; onGo: (i: number) => void }) {
+  return (
+    <nav aria-label="Progress">
+      <div className="h-1 overflow-hidden rounded-full bg-stone-200" aria-hidden="true">
+        <div className="h-full rounded-full bg-stone-900 transition-[width] duration-500 ease-out" style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} />
+      </div>
+      <ol className="mt-3 grid grid-cols-3 gap-2">
+        {STEPS.map((label, i) => (
+          <li key={label}>
+            <button type="button" onClick={() => onGo(i)} aria-current={i === step ? "step" : undefined} className="no-press flex w-full items-center gap-2 text-left">
+              <span
+                key={i < step ? "done" : "todo"}
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-colors duration-300 ${
+                  i < step ? "anim-pop-in bg-emerald-600 text-white" : i === step ? "bg-stone-900 text-white" : "bg-stone-200 text-stone-600"
+                }`}
+              >
+                {i < step ? "✓" : i + 1}
+              </span>
+              <span className={`hidden text-sm sm:block ${i === step ? "font-semibold text-stone-900" : "text-stone-500"}`}>{label}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-2 text-sm font-semibold sm:hidden">{STEPS[step]}</p>
+    </nav>
+  );
+}
+
+const Icon = ({ children }: { children: ReactNode }) => (
+  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {children}
+  </svg>
+);
+const PencilIcon = () => (
+  <Icon>
+    <path d="M4 20h4L19 9a2.1 2.1 0 0 0-4-4L4 16v4zM13.5 6.5l4 4" />
+  </Icon>
+);
+const SparkIcon = () => (
+  <Icon>
+    <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3zM19 16l.7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7L19 16z" />
+  </Icon>
+);

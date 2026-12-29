@@ -55,7 +55,7 @@ export function AddNotes({ current, busy, disabled, onAdd }: { current: string |
           {busy ? "Updating the proposal…" : "Update proposal with this"}
         </Button>
         {result && (
-          <div className="rounded-md border border-emerald-200 bg-emerald-50 p-2 text-xs text-emerald-900">
+          <div className="anim-pop-in rounded-md border border-emerald-200 bg-emerald-50 p-2 text-xs text-emerald-900" style={{ transformOrigin: "top left" }}>
             <p className="font-semibold">
               {result.changed.length || result.filled.length ? "Proposal updated. Check these:" : "Saved. Nothing in the proposal needed changing."}
             </p>

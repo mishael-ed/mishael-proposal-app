@@ -50,7 +50,7 @@ export function TranscriptFill({ form, material, onFill }: { form: Record<Intake
   };
 
   return (
-    <Card title="Fill the form from your notes (optional)">
+    <Card title="Your notes">
       <p className="mb-2 text-xs text-stone-500">
         A call transcript, a photo or PDF of notes, or a voice note. Only what it says is offered, with the line it came from. Anything it doesn&apos;t say stays blank.
       </p>

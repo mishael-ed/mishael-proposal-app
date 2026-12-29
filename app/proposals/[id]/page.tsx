@@ -155,7 +155,7 @@ function ProposalPage() {
         </span>
       </div>
 
-      {notice && <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">{notice}</div>}
+      {notice && <div className="anim-fade-up mb-4 rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">{notice}</div>}
       {p.status === "changes_requested" && p.review_note && (
         <div className="mb-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
           <p className="font-semibold">{user.role === "salesperson" ? "Your manager asked for changes" : "You asked for changes"}</p>
