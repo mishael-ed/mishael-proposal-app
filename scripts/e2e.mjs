@@ -166,6 +166,15 @@ as(MANAGER);
 check("update: a manager can't", (await add("x y z", r.json.proposal)).status === 403);
 as(SALES);
 
+// ---- a price or timeline in new information is offered, never filled in by itself
+const bare = (await call("POST", "/api/proposals", { intake: intake({ company_name: `Bare ${tag}`, estimated_pricing: "", proposed_timeline: "" }) })).json.proposal;
+r = await call("POST", `/api/proposals/${bare.id}/material`, { text: "We agreed $4,000 fixed fee, in 6 weeks.", ...ver(bare) });
+const offered = Object.fromEntries((r.json?.found ?? []).map((f) => [f.field, f.value]));
+check("found: price and timeline are offered", offered.estimated_pricing === "$4,000 fixed fee" && offered.proposed_timeline === "6 weeks", JSON.stringify(offered));
+check("found: nothing is filled in until a person says so", r.json.proposal.intake.estimated_pricing === null && r.json.proposal.intake.proposed_timeline === null);
+r = await call("POST", `/api/proposals/${noted.id}/material`, { text: "Maybe $1,000 fixed fee.", ...ver((await call("GET", `/api/proposals/${noted.id}`)).json.proposal) });
+check("found: a field that is already filled isn't offered again", r.status === 200 && !r.json.found.some((f) => f.field === "estimated_pricing"));
+
 // ---- 3. supporting material
 r = await call("POST", "/api/proposals", { intake: intake({ company_name: `Harbor ${tag}` }), supporting_material: "Call notes: they use Shopify; 60% of tickets are order status." });
 check("3. supporting material is accepted and its use reported", r.status === 201 && r.json.proposal.material_notes.length > 0, r.json?.proposal?.material_notes?.[0]?.slice(0, 60));

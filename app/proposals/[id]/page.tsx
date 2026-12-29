@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { ActivityLog } from "@/components/ActivityLog";
-import { AddNotes } from "@/components/AddNotes";
+import { AddNotes, type Added } from "@/components/AddNotes";
 import { AppShell } from "@/components/AppShell";
 import { SectionCard } from "@/components/SectionCard";
 import { History } from "@/components/History";
@@ -107,11 +107,11 @@ function ProposalPage() {
   const drillBody = drill ? { drill } : {};
 
   /** Runs one action. Always reloads so the activity log and last_error reflect what happened. */
-  const act = async (key: string, title: string, url: string, method: string, body: Record<string, unknown> = {}, onData?: (data: { changed?: string[] }) => void) => {
+  const act = async (key: string, title: string, url: string, method: string, body: Record<string, unknown> = {}, onData?: (data: Partial<Added>) => void) => {
     setBusy(key);
     setActionError(null);
     setNotice(null);
-    const r = await api<{ proposal: Proposal; log_warning?: string | null; already?: boolean; changed?: string[] }>(url, {
+    const r = await api<{ proposal: Proposal; log_warning?: string | null; already?: boolean } & Partial<Added>>(url, {
       method,
       body: { expected_version: p.version, ...drillBody, ...body },
     });
@@ -214,10 +214,12 @@ function ProposalPage() {
               busy={busy === "material"}
               disabled={!!busy}
               onAdd={async (text) => {
-                let changed: string[] = [];
-                const done = await act("material", "Couldn't update the proposal", `/api/proposals/${p.id}/material`, "POST", { text }, (data) => (changed = data.changed ?? []));
-                return done ? changed : null;
+                let result: Added = { changed: [], found: [] };
+                const done = await act("material", "Couldn't update the proposal", `/api/proposals/${p.id}/material`, "POST", { text }, (data) => (result = { changed: data.changed ?? [], found: data.found ?? [] }));
+                return done ? result : null;
               }}
+              intake={p.intake}
+              onUse={(field, value) => act("terms", "Couldn't save that", `/api/proposals/${p.id}/terms`, "PATCH", { [field]: value })}
             />
           )}
           <History versions={p.history ?? []} />

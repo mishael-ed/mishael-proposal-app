@@ -11,14 +11,15 @@ import {
   type AiSectionKey,
 } from "../sections";
 import { CLIENT_VISIBLE, type KeptVersion, type QuestionAnswer, type Proposal, type ProposalStatus, type Section, type SectionKey, type User } from "../types";
-import { generateSections, regenerateSection, updateSections } from "./ai";
+import { extractFromTranscript, generateSections, regenerateSection, updateSections } from "./ai";
+import { parseTranscript, verifyCandidates } from "../transcript";
 import { isStale, MAX_SECTION_CHARS } from "../limits";
 import { appendMaterial } from "../material";
 import { emailRedirect } from "./redirect";
 import { config, publicBaseUrl } from "./config";
 import { renderClientEmail, emailMode, sendEmail } from "./email";
 import { clientPdf } from "./pdf";
-import { AppError } from "./errors";
+import { AppError, describe } from "./errors";
 import { contentHash, fingerprint, newId, newToken, sha256 } from "./hash";
 import { maybeDrill, Run, type DrillStep } from "./runs";
 import { getStore, type Store } from "./store";
@@ -409,11 +410,28 @@ export async function addMaterial(id: string, body: Record<string, unknown>, use
     });
     if (!saved) throw conflict();
     await run.succeed(changed.length ? `New information added; updated ${changed.join(", ")}` : "New information added; no section needed changing");
-    return { proposal: saved, changed };
+    return { proposal: saved, changed, found: await findTerms(store, run.id, saved, added!) };
   } catch (e) {
     const err = await run.fail(e, p);
     if (err.status !== 409) err.message += " Nothing was changed, so it's safe to try again.";
     throw err;
+  }
+}
+
+/**
+ * A price or timeline that is still missing but appears in the new information, quoted from it.
+ * Only offered: a person has to choose it. Failing here must not undo the update already saved.
+ */
+async function findTerms(store: Store, runId: string, p: Proposal, added: string) {
+  const missing = (["proposed_timeline", "estimated_pricing"] as const).filter((k) => !p.intake[k]);
+  const lines = missing.length ? parseTranscript(added).lines : undefined;
+  if (!lines) return [];
+  try {
+    const { suggestions } = verifyCandidates(lines, await extractFromTranscript(store, { runId }, lines));
+    return suggestions.filter((s) => (missing as string[]).includes(s.field)).map((s) => ({ field: s.field, value: s.value }));
+  } catch (e) {
+    console.error("[add_material] could not look for price or timeline:", describe(e));
+    return [];
   }
 }
 
