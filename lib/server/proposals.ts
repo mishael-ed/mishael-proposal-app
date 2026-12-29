@@ -11,7 +11,7 @@ import {
   type AiSectionKey,
 } from "../sections";
 import { CLIENT_VISIBLE, type KeptVersion, type QuestionAnswer, type Proposal, type ProposalStatus, type Section, type SectionKey, type User } from "../types";
-import { generateSections, regenerateSection } from "./ai";
+import { generateSections, regenerateSection, updateSections } from "./ai";
 import { isStale, MAX_SECTION_CHARS } from "../limits";
 import { appendMaterial } from "../material";
 import { emailRedirect } from "./redirect";
@@ -361,29 +361,57 @@ export async function regenerate(id: string, key: SectionKey, body: Record<strin
   }
 }
 
-/** More notes for an existing draft. They are used the next time a section is regenerated. */
-export async function addMaterial(id: string, body: Record<string, unknown>, user: User) {
+/**
+ * New information for an existing draft: it is saved, and the AI changes only the sections it
+ * affects, keeping the rest (hand edits included) word for word. One step, so if the AI fails
+ * nothing is saved. Price, timeline and next steps are never touched.
+ */
+export async function addMaterial(id: string, body: Record<string, unknown>, user: User, drill: DrillStep | null) {
   requireSalesperson(user);
   const store = getStore();
   const p = await loadFor(store, id, user);
   checkVersion(p, body.expected_version);
   assertEditable(p);
   const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Lagos" }).format(new Date());
-  const { material, error } = appendMaterial(p.supporting_material, body.text, date);
+  const { material, added, error } = appendMaterial(p.supporting_material, body.text, date);
   if (!material) throw new AppError("invalid_material", error!, 422);
 
-  // A different price in the new notes is asked about, and that holds back anything awaiting approval.
-  const question = notesPriceQuestion(material, p.intake.estimated_pricing);
-  const asks = !!question && !p.open_questions.includes(question);
+  const run = await Run.start(store, p.id, "add_material", user.email, drill);
+  try {
+    run.at("ai");
+    maybeDrill(drill, "ai");
+    const withNotes = { ...p, supporting_material: material };
+    const out = await updateSections(store, { proposalId: p.id, runId: run.id }, withNotes, added!);
 
-  const run = await Run.start(store, p.id, "add_material", user.email);
-  const saved = await store.updateProposal(p.id, p.version, {
-    supporting_material: material,
-    ...(asks ? { open_questions: [...p.open_questions, question], ...contentChangePatch(p) } : {}),
-  });
-  if (!saved) throw await run.fail(conflict());
-  await run.succeed(`Notes added (${(material.length - (p.supporting_material?.length ?? 0)).toLocaleString()} characters)${asks ? "; a different price was noticed" : ""}`);
-  return saved;
+    run.at("save");
+    const now = new Date().toISOString();
+    const changed: string[] = [];
+    const sections = p.sections.map((s) => {
+      if (!(AI_SECTION_KEYS as string[]).includes(s.key)) return s;
+      const content = out[s.key as AiSectionKey].trim();
+      if (!content || content === s.content) return s;
+      changed.push(s.title);
+      return { ...s, content, previous_content: s.content, edited_by_human: false, warnings: reviewWarnings({ content, source: "ai" }, withNotes), warnings_acknowledged: false, updated_at: now };
+    });
+    const price = notesPriceQuestion(material, p.intake.estimated_pricing);
+    const questions = [...new Set([...p.open_questions, ...(price ? [price] : []), ...out.open_questions.map((q) => q.trim()).filter(Boolean)])].slice(0, 30);
+    // Approval covers the exact text, and a new question holds back anything waiting.
+    const holds = changed.length > 0 || questions.length > p.open_questions.length;
+    const saved = await store.updateProposal(p.id, p.version, {
+      supporting_material: material,
+      sections,
+      open_questions: questions,
+      material_notes: [...p.material_notes, ...out.material_used.map((q) => q.trim()).filter(Boolean)].slice(-20),
+      ...(holds ? contentChangePatch(p) : {}),
+    });
+    if (!saved) throw conflict();
+    await run.succeed(changed.length ? `New information added; updated ${changed.join(", ")}` : "New information added; no section needed changing");
+    return { proposal: saved, changed };
+  } catch (e) {
+    const err = await run.fail(e, p);
+    if (err.status !== 409) err.message += " Nothing was changed, so it's safe to try again.";
+    throw err;
+  }
 }
 
 /** Records how an AI question was dealt with. It doesn't change what the client reads. */

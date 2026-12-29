@@ -140,18 +140,24 @@ as(MANAGER);
 check("scan: a manager can't use it", (await scan(png, "notes.png")).status === 403);
 as(SALES);
 
-// ---- adding information to an existing draft
+// ---- adding information to an existing draft: one step saves it and updates what it affects
 const base_ = (await call("POST", "/api/proposals", { intake: intake({ company_name: `Notes ${tag}` }) })).json.proposal;
-const add = (text, q) => call("POST", `/api/proposals/${base_.id}/material`, { text, ...ver(q) });
-r = await add("They also want training for the night shift.", base_);
+const add = (text, q, extra = {}) => call("POST", `/api/proposals/${base_.id}/material`, { text, ...ver(q), ...extra });
+r = await add("They also want training for the night shift.", base_, { drill: "ai" });
+let now_ = (await call("GET", `/api/proposals/${base_.id}`)).json.proposal;
+check("update: if the AI fails, nothing is saved", r.status >= 500 && now_.supporting_material === null && JSON.stringify(now_.sections) === JSON.stringify(base_.sections), `HTTP ${r.status}`);
+r = await add("They also want training for the night shift.", now_);
 const noted = r.json?.proposal;
-check("notes: added to a draft without touching any section", r.status === 200 && /night shift/.test(noted.supporting_material) && JSON.stringify(noted.sections) === JSON.stringify(base_.sections), `HTTP ${r.status}`);
-check("notes: a stale page is refused", (await add("Another note.", base_)).status === 409);
-check("notes: an empty note is refused", (await add("  ", noted)).status === 422);
+const changedKeys = (noted?.sections ?? []).filter((s, i) => s.content !== base_.sections[i].content).map((s) => s.key);
+check("update: only the affected section changes, and can be undone", r.status === 200 && changedKeys.join() === "project_scope" && /night shift/.test(noted.sections[1].content) && noted.sections[1].previous_content === base_.sections[1].content && r.json.changed.join() === "Project Scope", `HTTP ${r.status} ${changedKeys}`);
+check("update: the information is kept with the proposal", /night shift/.test(noted.supporting_material));
+check("update: a stale page is refused", (await add("Another note.", base_)).status === 409);
+check("update: an empty note is refused", (await add("  ", noted)).status === 422);
 r = await add("On the phone we said $9,999.", noted);
-check("notes: a different price becomes a question", r.status === 200 && r.json.proposal.open_questions.some((q) => /9,999/.test(q)));
+check("update: a different price becomes a question", r.status === 200 && r.json.proposal.open_questions.some((q) => /9,999/.test(q)));
+check("update: the price section is untouched", r.json.proposal.sections[5].content === base_.sections[5].content);
 as(MANAGER);
-check("notes: a manager can't add them", (await add("x y z", r.json.proposal)).status === 403);
+check("update: a manager can't", (await add("x y z", r.json.proposal)).status === 403);
 as(SALES);
 
 // ---- 3. supporting material

@@ -5,13 +5,13 @@ import { z } from "zod";
 import { structuralProblems } from "../check-ai";
 import type { Candidate, Line } from "../transcript";
 import type { FileKind } from "../file-kind";
-import type { AiSectionKey } from "../sections";
+import { AI_SECTION_KEYS, type AiSectionKey } from "../sections";
 import type { Intake, Proposal } from "../types";
 import { config } from "./config";
 import { AI_ATTEMPTS, AI_TIMEOUT_MS } from "../limits";
 import { AppError, describe } from "./errors";
 import { newId } from "./hash";
-import { generatePrompt, regeneratePrompt, SYSTEM_PROMPT } from "./prompt";
+import { generatePrompt, regeneratePrompt, SYSTEM_PROMPT, updatePrompt } from "./prompt";
 import type { Store } from "./store";
 
 const GenerateSchema = z.object({
@@ -272,4 +272,20 @@ export async function extractFromFile(store: Store, ctx: { runId: string }, kind
       : { type: "image", source: { type: "base64", media_type: kind, data } };
   const content: Anthropic.Beta.BetaContentBlockParam[] = [file, { type: "text", text: "Copy out the text in this file." }];
   return (await callClaude(store, { proposalId: null, runId: ctx.runId }, ScanSchema, content, "low", SCAN_PROMPT)).text;
+}
+
+/** Sections come back empty when the new information doesn't affect them. */
+export async function updateSections(store: Store, ctx: { proposalId: string; runId: string }, p: Proposal, added: string): Promise<GenerateOutput> {
+  const out: GenerateOutput = config.aiFake()
+    ? {
+        introduction: "",
+        project_scope: `${p.sections.find((s) => s.key === "project_scope")?.content}\n- [TEST MODE] ${added}`,
+        recommended_approach: "",
+        deliverables: "",
+        open_questions: [],
+        material_used: ["[TEST MODE] New information added."],
+      }
+    : await callClaude(store, ctx, GenerateSchema, updatePrompt(p, added), "low");
+  rejectIfBroken(Object.fromEntries(AI_SECTION_KEYS.filter((k) => out[k].trim()).map((k) => [k, out[k]])));
+  return out;
 }

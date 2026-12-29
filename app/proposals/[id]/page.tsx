@@ -106,11 +106,11 @@ function ProposalPage() {
   const drillBody = drill ? { drill } : {};
 
   /** Runs one action. Always reloads so the activity log and last_error reflect what happened. */
-  const act = async (key: string, title: string, url: string, method: string, body: Record<string, unknown> = {}) => {
+  const act = async (key: string, title: string, url: string, method: string, body: Record<string, unknown> = {}, onData?: (data: { changed?: string[] }) => void) => {
     setBusy(key);
     setActionError(null);
     setNotice(null);
-    const r = await api<{ proposal: Proposal; log_warning?: string | null; already?: boolean }>(url, {
+    const r = await api<{ proposal: Proposal; log_warning?: string | null; already?: boolean; changed?: string[] }>(url, {
       method,
       body: { expected_version: p.version, ...drillBody, ...body },
     });
@@ -121,6 +121,7 @@ function ProposalPage() {
       setActionError({ title, error: r.error });
       return false;
     }
+    onData?.(r.data);
     if (r.data.log_warning) setNotice(`Done, but the activity log couldn't record it: ${r.data.log_warning}`);
     if (r.data.already) setNotice("This proposal was already delivered, so nothing was sent again.");
     return true;
@@ -210,7 +211,12 @@ function ProposalPage() {
               key={p.id}
               current={p.supporting_material}
               busy={busy === "material"}
-              onAdd={(text) => act("material", "Couldn't add the information", `/api/proposals/${p.id}/material`, "POST", { text })}
+              disabled={!!busy}
+              onAdd={async (text) => {
+                let changed: string[] = [];
+                const done = await act("material", "Couldn't update the proposal", `/api/proposals/${p.id}/material`, "POST", { text }, (data) => (changed = data.changed ?? []));
+                return done ? changed : null;
+              }}
             />
           )}
           <History versions={p.history ?? []} />
