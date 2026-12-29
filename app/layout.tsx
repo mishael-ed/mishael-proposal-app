@@ -14,7 +14,15 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="flex min-h-full flex-col font-sans">{children}</body>
+      <body className="flex min-h-full flex-col font-sans">
+        <div className="bubbles" aria-hidden="true">
+          <span className="bubble bubble-1" />
+          <span className="bubble bubble-2" />
+          <span className="bubble bubble-3" />
+          <span className="bubble bubble-4" />
+        </div>
+        {children}
+      </body>
     </html>
   );
 }

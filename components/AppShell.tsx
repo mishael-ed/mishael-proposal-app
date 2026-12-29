@@ -211,7 +211,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         Skip to the content
       </a>
 
-      <aside className={`sticky top-0 hidden h-screen shrink-0 overflow-x-clip border-r border-stone-200 bg-white transition-[width] duration-300 ease-out lg:block ${collapsed ? "w-[72px]" : "w-60"}`}>
+      <aside className={`sticky top-0 hidden h-screen shrink-0 overflow-x-clip border-r border-stone-200 bg-white/70 backdrop-blur-md transition-[width] duration-300 ease-out lg:block ${collapsed ? "w-[72px]" : "w-60"}`}>
         <SidebarBody user={user} path={path} collapsed={collapsed} onToggle={toggle} signOut={signOut} />
       </aside>
 

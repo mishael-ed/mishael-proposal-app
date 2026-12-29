@@ -10,6 +10,19 @@ body {
   color: #1c1917;
 }
 
+/* Soft gradient bubbles drifting behind everything. */
+.bubbles { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.bubble { position: absolute; border-radius: 9999px; filter: blur(70px); opacity: 0.45; will-change: transform; }
+.bubble-1 { width: 38rem; height: 38rem; top: -10rem; left: 12%; background: radial-gradient(circle at 30% 30%, #fcd9a8, #f9a8d4 70%); animation: drift-a 26s ease-in-out infinite alternate; }
+.bubble-2 { width: 34rem; height: 34rem; top: 30%; right: -8rem; background: radial-gradient(circle at 60% 40%, #bae6fd, #a5b4fc 70%); animation: drift-b 32s ease-in-out infinite alternate; }
+.bubble-3 { width: 30rem; height: 30rem; bottom: -10rem; left: 25%; background: radial-gradient(circle at 40% 40%, #bbf7d0, #67e8f9 70%); animation: drift-c 29s ease-in-out infinite alternate; }
+.bubble-4 { width: 22rem; height: 22rem; top: 55%; left: -6rem; background: radial-gradient(circle at 50% 50%, #ddd6fe, #fbcfe8 70%); animation: drift-d 36s ease-in-out infinite alternate; }
+@keyframes drift-a { to { transform: translate(18rem, 12rem) scale(1.15); } }
+@keyframes drift-b { to { transform: translate(-22rem, -10rem) scale(0.9); } }
+@keyframes drift-c { to { transform: translate(20rem, -14rem) scale(1.2); } }
+@keyframes drift-d { to { transform: translate(16rem, -18rem) scale(1.1); } }
+@media print { .bubbles { display: none; } }
+
 /* Every control shows where the keyboard is. */
 :where(a, button, input, select, textarea, summary):focus-visible {
   outline: 2px solid #1c1917;
