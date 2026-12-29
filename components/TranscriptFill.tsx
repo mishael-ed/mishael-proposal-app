@@ -18,14 +18,14 @@ export interface Reader {
   /** What was in the form before a newer value replaced it. */
   was: Partial<Record<IntakeKey, string>>;
   /** Reads the text and fills the form. Resolves with how many fields were found, or null if it couldn't be read. */
-  read: (text: string) => Promise<number | null>;
+  read: (text: string, canReplace?: (field: IntakeKey) => boolean) => Promise<number | null>;
   /** Forgets the last result, for when a different proposal is started. */
   reset: () => void;
 }
 
 /**
  * Reads call notes (typed, scanned, spoken or from a file) and offers intake values, each with the line it came from.
- * Name, email, date, price and timeline take the newest value; other fields are filled if empty.
+ * Name, email, date, price and timeline take the newest value; other fields are filled if empty, or if they still hold what earlier notes filled in (so old notes can't leave stale text behind). Anything the person typed themselves is kept.
  */
 export function useNotesReader(form: Record<IntakeKey, string>, onFill: (values: Partial<Record<IntakeKey, string>>) => void): Reader {
   const [busy, setBusy] = useState(false);
@@ -33,7 +33,7 @@ export function useNotesReader(form: Record<IntakeKey, string>, onFill: (values:
   const [result, setResult] = useState<Suggestion[] | null>(null);
   const [was, setWas] = useState<Partial<Record<IntakeKey, string>>>({});
 
-  const read = async (text: string) => {
+  const read = async (text: string, canReplace?: (field: IntakeKey) => boolean) => {
     setError(null);
     setResult(null);
     setBusy(true);
@@ -44,7 +44,7 @@ export function useNotesReader(form: Record<IntakeKey, string>, onFill: (values:
       return null;
     }
     setResult(r.data.suggestions);
-    const fill = r.data.suggestions.filter((s) => NEWEST_WINS.includes(s.field) || !form[s.field].trim());
+    const fill = r.data.suggestions.filter((s) => NEWEST_WINS.includes(s.field) || !form[s.field].trim() || !!canReplace?.(s.field));
     setWas(Object.fromEntries(fill.filter((s) => form[s.field].trim() && form[s.field] !== s.value).map((s) => [s.field, form[s.field]])));
     onFill(Object.fromEntries(fill.map((s) => [s.field, s.value])));
     return fill.length;

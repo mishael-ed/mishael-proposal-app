@@ -1,5 +1,5 @@
 import "server-only";
-import { notesPriceQuestion, reviewWarnings, withCurrentChecks } from "../checks";
+import { notesPriceQuestion, notesTimelineQuestion, reviewWarnings, withCurrentChecks } from "../checks";
 import { hasMarkup, isValidEmail, validateIntake, normaliseEmail, FIELD_LABELS, MAX_EMAIL_CHARS, MAX_NAME_CHARS } from "../intake";
 import {
   AI_SECTION_KEYS,
@@ -194,7 +194,7 @@ async function runGeneration(store: Store, p: Proposal, user: User, drill: Drill
     const saved = await store.updateProposal(fresh.id, fresh.version, {
       status: "draft",
       sections,
-      open_questions: [notesPriceQuestion(p.supporting_material, p.intake.estimated_pricing) ?? "", ...out.open_questions]
+      open_questions: [notesPriceQuestion(p.supporting_material, p.intake.estimated_pricing) ?? "", notesTimelineQuestion(p.supporting_material, p.intake.proposed_timeline) ?? "", ...out.open_questions]
         .map((q) => q.trim())
         .filter(Boolean)
         .slice(0, 20),
@@ -403,10 +403,11 @@ export async function addMaterial(id: string, body: Record<string, unknown>, use
     // Older amounts don't matter once the newest one is in. Ask only if the new text quotes
     // an amount that wasn't taken as the price.
     const price = filled.some((f) => f.field === "estimated_pricing") ? null : notesPriceQuestion(added!, p.intake.estimated_pricing);
+    const timeline = filled.some((f) => f.field === "proposed_timeline") ? null : notesTimelineQuestion(added!, p.intake.proposed_timeline);
     // Answered questions are history. The unanswered ones are replaced, so those the new
     // information settles go away instead of piling up.
     const answered = p.open_questions.filter((q) => p.question_answers?.[q]);
-    const questions = [...new Set([...answered, ...(price ? [price] : []), ...out.open_questions.map((q) => q.trim()).filter(Boolean)])].slice(0, 30);
+    const questions = [...new Set([...answered, ...(price ? [price] : []), ...(timeline ? [timeline] : []), ...out.open_questions.map((q) => q.trim()).filter(Boolean)])].slice(0, 30);
     // Approval covers the exact text, and a new question holds back anything waiting.
     const holds = changed.length > 0 || filled.length > 0 || questions.some((q) => !p.open_questions.includes(q));
     const oldName = filled.find((f) => f.field === "client_name")?.was;

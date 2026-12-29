@@ -74,6 +74,25 @@ export function notesPriceQuestion(material: string | null, price: string | null
   return `The supporting material mentions ${quoted}, but the price field says "${price}". Which is right? The proposal uses the price field.`;
 }
 
+const UNIT_DAYS: Record<string, number> = { day: 1, week: 7, month: 30 };
+/** Lengths of time in some text, as days, with the words as written ("6 weeks" -> 42). */
+function durations(text: string): { raw: string; days: number }[] {
+  const out: { raw: string; days: number }[] = [];
+  for (const m of text.matchAll(/\b(\d{1,3})(?:\s*(?:-|to)\s*\d{1,3})?\s*(day|week|month)s?\b/gi)) out.push({ raw: m[0].trim(), days: Number(m[1]) * UNIT_DAYS[m[2].toLowerCase()] });
+  return out;
+}
+
+/** A question for the salesperson when the notes give a length of time the timeline field doesn't have. */
+export function notesTimelineQuestion(material: string | null, timeline: string | null): string | null {
+  if (!material || !timeline) return null;
+  const agreed = new Set(durations(timeline).map((d) => d.days));
+  if (!agreed.size) return null;
+  const others = durations(material).filter((d) => !agreed.has(d.days));
+  if (!others.length) return null;
+  const quoted = [...new Set(others.map((d) => d.raw))].slice(0, 3).join(", ");
+  return `The supporting material mentions ${quoted}, but the timeline field says "${timeline}". Which is right? The proposal uses the timeline field.`;
+}
+
 type Source = Pick<Proposal, "intake"> & { supporting_material?: string | null };
 
 /** Review: what a person has to confirm about this section as it reads now. */

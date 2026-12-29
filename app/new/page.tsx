@@ -159,7 +159,7 @@ export default function NewProposal() {
   const continueFromNotes = async () => {
     setFilledNote(null);
     if (notes.trim() && notes !== notesRead) {
-      const found = await reader.read(notes);
+      const found = await reader.read(notes, (k) => fromCall[k] !== undefined && fromCall[k] === form[k]);
       if (found === null) return;
       setNotesRead(notes);
       setFilledNote(
