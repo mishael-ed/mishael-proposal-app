@@ -10,7 +10,7 @@ import {
   proposalMarkdown,
   type AiSectionKey,
 } from "../sections";
-import { CLIENT_VISIBLE, type KeptVersion, type QuestionAnswer, type Proposal, type ProposalStatus, type Section, type SectionKey, type User } from "../types";
+import { CLIENT_VISIBLE, type IntakeKey, type KeptVersion, type QuestionAnswer, type Proposal, type ProposalStatus, type Section, type SectionKey, type User } from "../types";
 import { extractFromTranscript, generateSections, regenerateSection, updateSections } from "./ai";
 import { parseTranscript, verifyCandidates } from "../transcript";
 import { isStale, MAX_SECTION_CHARS } from "../limits";
@@ -19,7 +19,7 @@ import { emailRedirect } from "./redirect";
 import { config, publicBaseUrl } from "./config";
 import { renderClientEmail, emailMode, sendEmail } from "./email";
 import { clientPdf } from "./pdf";
-import { AppError, describe } from "./errors";
+import { AppError } from "./errors";
 import { contentHash, fingerprint, newId, newToken, sha256 } from "./hash";
 import { maybeDrill, Run, type DrillStep } from "./runs";
 import { getStore, type Store } from "./store";
@@ -381,13 +381,24 @@ export async function addMaterial(id: string, body: Record<string, unknown>, use
   try {
     run.at("ai");
     maybeDrill(drill, "ai");
-    const withNotes = { ...p, supporting_material: material };
+    const { filled, skipped } = await findDetails(store, run.id, p, material);
+    const intake = { ...p.intake };
+    for (const f of filled) intake[f.field] = f.value;
+    // The AI writes from the completed intake, so it sees what was just filled in.
+    const withNotes = { ...p, intake, supporting_material: material };
     const out = await updateSections(store, { proposalId: p.id, runId: run.id }, withNotes, added!);
 
     run.at("save");
     const now = new Date().toISOString();
     const changed: string[] = [];
+    const fixed = buildDeterministicSections(intake);
+    const termSection = { estimated_pricing: "pricing", proposed_timeline: "timeline" } as const;
     const sections = p.sections.map((s) => {
+      // Price and timeline are written by code from their fields, never by the AI.
+      if (filled.some((f) => termSection[f.field as keyof typeof termSection] === s.key)) {
+        changed.push(s.title);
+        return { ...makeSection(s.key, fixed[s.key as "pricing" | "timeline"], [], now), previous_content: s.content };
+      }
       if (!(AI_SECTION_KEYS as string[]).includes(s.key)) return s;
       const content = out[s.key as AiSectionKey].trim();
       if (!content || content === s.content) return s;
@@ -400,8 +411,9 @@ export async function addMaterial(id: string, body: Record<string, unknown>, use
     const answered = p.open_questions.filter((q) => p.question_answers?.[q]);
     const questions = [...new Set([...answered, ...(price ? [price] : []), ...out.open_questions.map((q) => q.trim()).filter(Boolean)])].slice(0, 30);
     // Approval covers the exact text, and a new question holds back anything waiting.
-    const holds = changed.length > 0 || questions.some((q) => !p.open_questions.includes(q));
+    const holds = changed.length > 0 || filled.length > 0 || questions.some((q) => !p.open_questions.includes(q));
     const saved = await store.updateProposal(p.id, p.version, {
+      intake,
       supporting_material: material,
       sections,
       open_questions: questions,
@@ -409,8 +421,9 @@ export async function addMaterial(id: string, body: Record<string, unknown>, use
       ...(holds ? contentChangePatch(p) : {}),
     });
     if (!saved) throw conflict();
-    await run.succeed(changed.length ? `New information added; updated ${changed.join(", ")}` : "New information added; no section needed changing");
-    return { proposal: saved, changed, found: await findTerms(store, run.id, saved, added!) };
+    const what = [...filled.map((f) => `${FIELD_LABELS[f.field]} set to "${f.value}"`), ...(changed.length ? [`updated ${changed.join(", ")}`] : [])];
+    await run.succeed(what.length ? `New information added; ${what.join("; ")}` : "New information added; no section needed changing");
+    return { proposal: saved, changed, filled, skipped };
   } catch (e) {
     const err = await run.fail(e, p);
     if (err.status !== 409) err.message += " Nothing was changed, so it's safe to try again.";
@@ -418,21 +431,30 @@ export async function addMaterial(id: string, body: Record<string, unknown>, use
   }
 }
 
+/** Intake fields that can be completed later from new information. */
+const FILLABLE: IntakeKey[] = ["client_name", "client_email", "date_of_call", "goals_and_objectives", "recommended_services", "proposed_timeline", "estimated_pricing"];
+
 /**
- * A price or timeline that is still missing but appears in the new information, quoted from it.
- * Only offered: a person has to choose it. Failing here must not undo the update already saved.
+ * Empty fields that the added information answers. Each value is traced to a line of that
+ * information and passes the same checks as the intake form. A field with a value is never
+ * overwritten, and the original supporting material isn't read (it can quote other clients).
  */
-async function findTerms(store: Store, runId: string, p: Proposal, added: string) {
-  const missing = (["proposed_timeline", "estimated_pricing"] as const).filter((k) => !p.intake[k]);
-  const lines = missing.length ? parseTranscript(added).lines : undefined;
-  if (!lines) return [];
-  try {
-    const { suggestions } = verifyCandidates(lines, await extractFromTranscript(store, { runId }, lines));
-    return suggestions.filter((s) => (missing as string[]).includes(s.field)).map((s) => ({ field: s.field, value: s.value }));
-  } catch (e) {
-    console.error("[add_material] could not look for price or timeline:", describe(e));
-    return [];
+async function findDetails(store: Store, runId: string, p: Proposal, material: string) {
+  const filled: { field: IntakeKey; value: string }[] = [];
+  const skipped: { field: IntakeKey; reason: string }[] = [];
+  const missing = FILLABLE.filter((k) => !p.intake[k]);
+  const since = material.indexOf("--- Added ");
+  const lines = missing.length && since >= 0 ? parseTranscript(material.slice(since)).lines : undefined;
+  if (!lines) return { filled, skipped };
+
+  const { suggestions, rejected } = verifyCandidates(lines, await extractFromTranscript(store, { runId }, lines));
+  for (const s of suggestions.filter((x) => missing.includes(x.field))) {
+    const checked = validateIntake({ ...p.intake, [s.field]: s.value });
+    if (checked.errors[s.field]) skipped.push({ field: s.field, reason: checked.errors[s.field] });
+    else if (checked.intake[s.field]) filled.push({ field: s.field, value: checked.intake[s.field]! });
   }
+  for (const r of rejected) if ((missing as string[]).includes(r.field)) skipped.push({ field: r.field as IntakeKey, reason: r.reason });
+  return { filled, skipped };
 }
 
 /** Records how an AI question was dealt with. It doesn't change what the client reads. */

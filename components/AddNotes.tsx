@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { FIELD_LABELS, MAX_MATERIAL_CHARS, mergeFiles } from "@/lib/intake";
-import type { Intake, IntakeKey } from "@/lib/types";
+import type { IntakeKey } from "@/lib/types";
 import { ScanFile } from "./ScanFile";
 import { TextFiles } from "./TextFiles";
 import { Button, Card, inputCls } from "./ui";
@@ -9,28 +9,14 @@ import { VoiceNote } from "./VoiceNote";
 
 export interface Added {
   changed: string[];
-  found: { field: IntakeKey; value: string }[];
+  filled: { field: IntakeKey; value: string }[];
+  skipped: { field: IntakeKey; reason: string }[];
 }
 
 /** More information for a proposal that is already drafted: typed, spoken, scanned or from a file. */
-export function AddNotes({
-  current,
-  busy,
-  disabled,
-  intake,
-  onAdd,
-  onUse,
-}: {
-  current: string | null;
-  busy: boolean;
-  disabled: boolean;
-  intake: Intake;
-  onAdd: (text: string) => Promise<Added | null>;
-  onUse: (field: IntakeKey, value: string) => Promise<boolean>;
-}) {
-  const [found, setFound] = useState<Added["found"]>([]);
+export function AddNotes({ current, busy, disabled, onAdd }: { current: string | null; busy: boolean; disabled: boolean; onAdd: (text: string) => Promise<Added | null> }) {
   const [text, setText] = useState("");
-  const [result, setResult] = useState<string | null>(null);
+  const [result, setResult] = useState<Added | null>(null);
 
   return (
     <Card title="Add more information">
@@ -62,30 +48,32 @@ export function AddNotes({
           onClick={async () => {
             const added = await onAdd(text);
             if (!added) return;
-            const { changed } = added;
-            setFound(added.found);
+            setResult(added);
             setText("");
-            setResult(changed.length ? `Updated: ${changed.join(", ")}. Each has an Undo button.` : "Saved. Nothing in the proposal needed changing.");
           }}
         >
           {busy ? "Updating the proposal…" : "Update proposal with this"}
         </Button>
-        {result && <p className="text-xs font-medium text-emerald-700">{result}</p>}
-        {found
-          .filter((f) => !intake[f.field])
-          .map((f) => (
-            <div key={f.field} className="rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
-              <p>
-                <strong>{FIELD_LABELS[f.field]}</strong> found in what you added: “{f.value}”
-              </p>
-              <Button variant="secondary" className="mt-1" disabled={disabled} onClick={() => onUse(f.field, f.value)}>
-                Use this {f.field === "estimated_pricing" ? "price" : "timeline"}
-              </Button>
-            </div>
-          ))}
-        {(!intake.estimated_pricing || !intake.proposed_timeline) && (
-          <p className="text-xs text-stone-500">Price and timeline are never filled in for you. Choose a found value, or use Edit on their sections.</p>
+        {result && (
+          <div className="rounded-md border border-emerald-200 bg-emerald-50 p-2 text-xs text-emerald-900">
+            <p className="font-semibold">
+              {result.changed.length || result.filled.length ? "Proposal updated. Check these:" : "Saved. Nothing in the proposal needed changing."}
+            </p>
+            <ul className="mt-1 list-disc pl-4">
+              {result.filled.map((f) => (
+                <li key={f.field}>
+                  {FIELD_LABELS[f.field]}: “{f.value}”
+                </li>
+              ))}
+              {result.changed.length > 0 && <li>Sections changed: {result.changed.join(", ")}</li>}
+            </ul>
+          </div>
         )}
+        {result?.skipped.map((s) => (
+          <p key={s.field} className="text-xs font-medium text-amber-800">
+            {FIELD_LABELS[s.field]} was in your text but couldn&apos;t be used: {s.reason}
+          </p>
+        ))}
       </div>
       {current && (
         <div className="mt-3 border-t border-stone-100 pt-3 text-xs">

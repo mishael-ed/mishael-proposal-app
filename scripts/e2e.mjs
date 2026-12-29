@@ -166,14 +166,15 @@ as(MANAGER);
 check("update: a manager can't", (await add("x y z", r.json.proposal)).status === 403);
 as(SALES);
 
-// ---- a price or timeline in new information is offered, never filled in by itself
+// ---- details in new information go straight into the empty fields
 const bare = (await call("POST", "/api/proposals", { intake: intake({ company_name: `Bare ${tag}`, estimated_pricing: "", proposed_timeline: "" }) })).json.proposal;
 r = await call("POST", `/api/proposals/${bare.id}/material`, { text: "We agreed $4,000 fixed fee, in 6 weeks.", ...ver(bare) });
-const offered = Object.fromEntries((r.json?.found ?? []).map((f) => [f.field, f.value]));
-check("found: price and timeline are offered", offered.estimated_pricing === "$4,000 fixed fee" && offered.proposed_timeline === "6 weeks", JSON.stringify(offered));
-check("found: nothing is filled in until a person says so", r.json.proposal.intake.estimated_pricing === null && r.json.proposal.intake.proposed_timeline === null);
-r = await call("POST", `/api/proposals/${noted.id}/material`, { text: "Maybe $1,000 fixed fee.", ...ver((await call("GET", `/api/proposals/${noted.id}`)).json.proposal) });
-check("found: a field that is already filled isn't offered again", r.status === 200 && !r.json.found.some((f) => f.field === "estimated_pricing"));
+const full = r.json?.proposal;
+check("fill: price and timeline go into the fields, word for word", full?.intake.estimated_pricing === "$4,000 fixed fee" && full.intake.proposed_timeline === "6 weeks", `HTTP ${r.status} ${JSON.stringify(r.json?.filled)}`);
+check("fill: their sections are rewritten from the fields, gaps gone", full && full.sections[5].content.includes("$4,000 fixed fee") && full.sections[4].content.includes("6 weeks") && !full.sections.slice(4, 6).some((s) => s.content.includes("NEEDS INPUT")));
+check("fill: what was filled is reported", r.json.filled.length === 2 && r.json.skipped.length === 0);
+r = await call("POST", `/api/proposals/${bare.id}/material`, { text: "Maybe $1,000 fixed fee.", ...ver(full) });
+check("fill: a field that already has a value is never overwritten", r.status === 200 && r.json.proposal.intake.estimated_pricing === "$4,000 fixed fee" && r.json.filled.length === 0 && r.json.proposal.open_questions.some((q) => /1,000/.test(q)));
 
 // ---- 3. supporting material
 r = await call("POST", "/api/proposals", { intake: intake({ company_name: `Harbor ${tag}` }), supporting_material: "Call notes: they use Shopify; 60% of tickets are order status." });

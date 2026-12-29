@@ -214,12 +214,10 @@ function ProposalPage() {
               busy={busy === "material"}
               disabled={!!busy}
               onAdd={async (text) => {
-                let result: Added = { changed: [], found: [] };
-                const done = await act("material", "Couldn't update the proposal", `/api/proposals/${p.id}/material`, "POST", { text }, (data) => (result = { changed: data.changed ?? [], found: data.found ?? [] }));
+                let result: Added = { changed: [], filled: [], skipped: [] };
+                const done = await act("material", "Couldn't update the proposal", `/api/proposals/${p.id}/material`, "POST", { text }, (data) => (result = { changed: data.changed ?? [], filled: data.filled ?? [], skipped: data.skipped ?? [] }));
                 return done ? result : null;
               }}
-              intake={p.intake}
-              onUse={(field, value) => act("terms", "Couldn't save that", `/api/proposals/${p.id}/terms`, "PATCH", { [field]: value })}
             />
           )}
           <History versions={p.history ?? []} />
