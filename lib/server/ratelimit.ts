@@ -18,4 +18,8 @@ export function rateLimit(req: Request, bucket: string, max: number, windowMs = 
   }
   recent.push(now);
   hits.set(key, recent);
+  // Every new address adds an entry. Drop the ones with nothing recent so memory can't keep growing.
+  if (hits.size > 5_000) {
+    for (const [k, times] of hits) if (!times.some((t) => now - t < windowMs)) hits.delete(k);
+  }
 }

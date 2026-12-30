@@ -16,7 +16,11 @@ export const config = {
   model: () => env("CLAUDE_MODEL") ?? "claude-sonnet-5-6",
   aiFake: () => env("AI_FAKE") === "1",
   aiConfigured: () => !!(env("ANTHROPIC_API_KEY") || env("ANTHROPIC_AUTH_TOKEN")),
-  maxAiCallsPerDay: () => Number(env("MAX_AI_CALLS_PER_DAY") ?? "80"),
+  // A typo here must not turn the cost guard off ("abc" is NaN, and nothing is ever >= NaN).
+  maxAiCallsPerDay: () => {
+    const n = Number(env("MAX_AI_CALLS_PER_DAY") ?? "80");
+    return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 80;
+  },
 
   supabaseUrl: () => env("SUPABASE_URL"),
   supabaseServiceKey: () => env("SUPABASE_SERVICE_ROLE_KEY"),

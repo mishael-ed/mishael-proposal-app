@@ -14,7 +14,7 @@ import {
 import { CLIENT_VISIBLE, DELETABLE, type IntakeKey, type KeptVersion, type QuestionAnswer, type Proposal, type ProposalStatus, type Section, type SectionKey, type User } from "../types";
 import { extractFromTranscript, generateSections, regenerateSection, updateSections } from "./ai";
 import { parseTranscript, verifyCandidates } from "../transcript";
-import { isStale, MAX_SECTION_CHARS } from "../limits";
+import { AI_BUDGET_MS, isStale, MAX_SECTION_CHARS } from "../limits";
 import { sentBefore } from "../repeat";
 import { appendMaterial } from "../material";
 import { emailRedirect } from "./redirect";
@@ -376,12 +376,14 @@ export async function addMaterial(id: string, body: Record<string, unknown>, use
   try {
     run.at("ai");
     maybeDrill(drill, "ai");
-    const { filled, skipped } = await findDetails(store, run.id, p, material, added!);
+    // Up to three AI calls in a row: together they must finish before the request is cut off.
+    const deadline = Date.now() + AI_BUDGET_MS;
+    const { filled, skipped } = await findDetails(store, run.id, p, material, added!, deadline);
     const intake = { ...p.intake };
     for (const f of filled) intake[f.field] = f.value;
     // The AI writes from the completed intake, so it sees what was just filled in.
     const withNotes = { ...p, intake, supporting_material: material };
-    const out = await updateSections(store, { proposalId: p.id, runId: run.id }, withNotes, added!);
+    const out = await updateSections(store, { proposalId: p.id, runId: run.id, deadline }, withNotes, added!);
 
     run.at("save");
     const now = new Date().toISOString();
@@ -443,14 +445,14 @@ const NEWEST_WINS: IntakeKey[] = ["client_name", "client_email", "date_of_call",
  * a line and passes the same checks as the intake form. The original supporting material isn't
  * read, because it can quote other clients.
  */
-async function findDetails(store: Store, runId: string, p: Proposal, material: string, added: string) {
+async function findDetails(store: Store, runId: string, p: Proposal, material: string, added: string, deadline: number) {
   const filled: { field: IntakeKey; value: string; was: string | null }[] = [];
   const skipped: { field: IntakeKey; reason: string }[] = [];
 
   const read = async (text: string, fields: IntakeKey[]) => {
     const lines = fields.length ? parseTranscript(text).lines : undefined;
     if (!lines) return;
-    const { suggestions, rejected } = verifyCandidates(lines, await extractFromTranscript(store, { runId }, lines));
+    const { suggestions, rejected } = verifyCandidates(lines, await extractFromTranscript(store, { runId, deadline }, lines));
     for (const s of suggestions.filter((x) => fields.includes(x.field))) {
       const was = p.intake[s.field];
       const checked = validateIntake({ ...p.intake, [s.field]: s.value });
