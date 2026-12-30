@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { StatusBanner } from "./StatusBanner";
+import { startActivity } from "@/lib/activity";
 import { useUser } from "./useUser";
 import type { User } from "@/lib/types";
 
@@ -200,7 +201,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [menuOpen]);
 
   const signOut = async () => {
-    await fetch("/api/login", { method: "DELETE" });
+    const done = startActivity();
+    await fetch("/api/login", { method: "DELETE" }).finally(done);
     router.push("/login");
     router.refresh();
   };

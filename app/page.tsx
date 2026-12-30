@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type MouseEvent } from "react";
 import { AppShell } from "@/components/AppShell";
+import { FloatingProgress, Progress } from "@/components/Progress";
 import { confirmDialog } from "@/components/confirm";
 import { Card, ErrorBox, inputCls } from "@/components/ui";
 import { useUser } from "@/components/useUser";
@@ -14,6 +15,7 @@ import { DELETABLE, type Proposal, type ProposalStatus } from "@/lib/types";
 export default function ProposalLog() {
   const [proposals, setProposals] = useState<Proposal[] | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const user = useUser();
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -41,7 +43,9 @@ export default function ProposalLog() {
       danger: true,
     });
     if (!yes) return;
+    setDeleting(p.intake.company_name ?? "this client");
     const r = await api<{ deleted: boolean }>(`/api/proposals/${p.id}`, { method: "DELETE", body: { expected_version: p.version } });
+    setDeleting(null);
     if (!r.ok) return setError(r.error);
     setError(null);
     setProposals((all) => (all ?? []).filter((x) => x.id !== p.id));
@@ -103,7 +107,8 @@ export default function ProposalLog() {
         </Card>
       )}
       {error && <ErrorBox error={error} title="Couldn't load the proposal log" />}
-      {!proposals && !error && <p className="text-sm text-stone-500">Loading…</p>}
+      {!proposals && !error && <Progress className="mx-auto max-w-md" label="Loading your proposals…" usual={2} />}
+      {deleting && <FloatingProgress label={`Deleting the draft for ${deleting}…`} usual={2} />}
       {proposals && proposals.length === 0 && (
         <Card>
           <p className="text-sm text-stone-600">

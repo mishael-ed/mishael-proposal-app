@@ -6,6 +6,7 @@ import { DatePicker } from "@/components/DatePicker";
 import { useUser } from "@/components/useUser";
 import { Button, Card, ErrorBox, Field, inputCls } from "@/components/ui";
 import { TextFiles } from "@/components/TextFiles";
+import { FloatingProgress } from "@/components/Progress";
 import { TranscriptFill, useNotesReader } from "@/components/TranscriptFill";
 import { ScanFile } from "@/components/ScanFile";
 import { VoiceNote } from "@/components/VoiceNote";
@@ -397,8 +398,10 @@ export default function NewProposal() {
               </div>
             )}
 
+            {busy && <FloatingProgress label="Claude is writing your draft…" usual={10} hint="Usually about 10 seconds. You'll be taken to the draft as soon as it is ready." />}
+
             <div className="mt-6 flex items-center justify-between gap-3">
-              <Button type="button" variant="ghost" onClick={() => (step === 0 ? go(via) : go("form", step - 1))}>
+              <Button type="button" variant="ghost" disabled={busy} onClick={() => (step === 0 ? go(via) : go("form", step - 1))}>
                 ← Back
               </Button>
               {step < 2 ? (
@@ -407,7 +410,7 @@ export default function NewProposal() {
                 </Button>
               ) : (
                 <Button key="generate" type="button" onClick={generate} busy={busy} disabled={needed.length > 0} className="px-5 py-2.5">
-                  {busy ? "Claude is drafting… (up to a minute)" : "Generate draft proposal"}
+                  {busy ? "Claude is drafting…" : "Generate draft proposal"}
                 </Button>
               )}
             </div>

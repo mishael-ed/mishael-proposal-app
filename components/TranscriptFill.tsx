@@ -4,6 +4,7 @@ import { api, type ApiError } from "@/lib/client";
 import { FIELD_LABELS, mergeFiles } from "@/lib/intake";
 import type { Suggestion } from "@/lib/transcript";
 import type { IntakeKey } from "@/lib/types";
+import { Progress } from "./Progress";
 import { ScanFile } from "./ScanFile";
 import { TextFiles } from "./TextFiles";
 import { Button, Card, ErrorBox, inputCls } from "./ui";
@@ -105,6 +106,7 @@ export function TranscriptFill({
           Fill the form from my supporting material
         </Button>
       )}
+      {busy && <Progress className="mt-4" label="Claude is reading your notes and filling in the form…" usual={7} />}
       {error && <div className="mt-3"><ErrorBox error={error} title="Couldn't read your notes" /></div>}
       {result && !result.length && <p className="mt-2 text-sm text-stone-600">Nothing could be traced to your notes, so no fields were filled.</p>}
       {!!result?.length && (

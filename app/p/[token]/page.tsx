@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { DOCUMENT_CSS, proposalBodyHtml } from "@/lib/document";
 import { getStore } from "@/lib/server/store";
+import { DownloadLink } from "@/components/DownloadLink";
 
 export const metadata: Metadata = { title: "Proposal", robots: { index: false, follow: false } };
 
@@ -31,10 +32,10 @@ export default async function ClientProposal({ params }: PageProps<"/p/[token]">
   return (
     <main className="flex-1 bg-stone-50 px-5 py-10">
       <style>{DOCUMENT_CSS}</style>
-      <div className="no-print mx-auto mb-6 flex max-w-[760px] justify-end">
-        <a href={`/p/${token}/pdf`} className="rounded-md bg-stone-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-stone-700">
+      <div className="no-print mx-auto mb-6 flex max-w-[760px] flex-wrap justify-end gap-2">
+        <DownloadLink href={`/p/${token}/pdf`} className="rounded-md bg-stone-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-stone-700">
           Download PDF
-        </a>
+        </DownloadLink>
       </div>
       <article className="mx-auto max-w-[760px] rounded-lg bg-white p-8 shadow-sm sm:p-12" dangerouslySetInnerHTML={{ __html: proposalBodyHtml(p.final_document.markdown) }} />
     </main>

@@ -10,6 +10,8 @@ import { SectionCard } from "@/components/SectionCard";
 import { History } from "@/components/History";
 import { isStale } from "@/lib/limits";
 import { Questions } from "@/components/Questions";
+import { DownloadLink } from "@/components/DownloadLink";
+import { FloatingProgress, Progress } from "@/components/Progress";
 import { Button, Card, ErrorBox, Field, inputCls } from "@/components/ui";
 import { DatePicker } from "@/components/DatePicker";
 import { useUser } from "@/components/useUser";
@@ -61,8 +63,8 @@ function ProposalPage() {
   const [drill, setDrill] = useState("");
   const [notice, setNotice] = useState<string | null>(search.get("existing") ? "This exact intake was already generated, so the existing draft was opened. No second AI call was made." : null);
 
-  const load = useCallback(async () => {
-    const r = await api<Loaded>(`/api/proposals/${id}`);
+  const load = useCallback(async (quiet = false) => {
+    const r = await api<Loaded>(`/api/proposals/${id}`, { quiet });
     if (r.ok) {
       setData(r.data);
       setLoadError(null);
@@ -86,7 +88,7 @@ function ProposalPage() {
   const status = data?.proposal.status;
   useEffect(() => {
     if (status !== "generating" && status !== "sending") return;
-    const t = setInterval(load, 3000);
+    const t = setInterval(() => load(true), 3000);
     return () => clearInterval(t);
   }, [status, load]);
 
@@ -99,7 +101,7 @@ function ProposalPage() {
   if (!data || !user)
     return (
       <AppShell>
-        <p className="text-sm text-stone-500">Loading…</p>
+        <Progress className="mx-auto max-w-md" label="Opening the proposal…" usual={2} />
       </AppShell>
     );
 
@@ -175,9 +177,7 @@ function ProposalPage() {
         <div className="order-2 space-y-4 xl:order-none xl:row-span-2">
           {p.status === "generating" && (
             <Card>
-              <p className="flex items-center gap-2 text-sm">
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-stone-400 border-t-transparent" /> Claude is drafting this proposal…
-              </p>
+              <Progress label="Claude is drafting this proposal…" usual={10} since={p.updated_at} hint="This page updates by itself." />
             </Card>
           )}
           {p.sections.length === 0 && p.status === "generation_failed" && (
@@ -261,13 +261,13 @@ function ProposalPage() {
 
           {p.sections.length > 0 && (
             <Card title="Download">
-              <div className="flex gap-2">
-                <a className="rounded-md bg-stone-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-stone-700" href={`/api/proposals/${p.id}/export?format=pdf`}>
+              <div className="flex flex-wrap gap-2">
+                <DownloadLink className="rounded-md bg-stone-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-stone-700" href={`/api/proposals/${p.id}/export?format=pdf`}>
                   Download PDF
-                </a>
-                <a className="rounded-md border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-100" href={`/api/proposals/${p.id}/export?format=md`}>
+                </DownloadLink>
+                <DownloadLink className="rounded-md border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-100" href={`/api/proposals/${p.id}/export?format=md`}>
                   Markdown
-                </a>
+                </DownloadLink>
               </div>
               {!p.final_document && <p className="mt-2 text-xs text-stone-500">Downloads are stamped DRAFT until the proposal is approved and finalised.</p>}
             </Card>
@@ -289,8 +289,33 @@ function ProposalPage() {
           <ActivityLog events={data.events} />
         </aside>
       </div>
+      {busy && <FloatingProgress key={busy} {...progressFor(busy, p)} />}
     </AppShell>
   );
+}
+
+/** What to say while an action runs, and roughly how long it takes. */
+function progressFor(busy: string, p: Proposal): { label: string; hint?: string; usual: number } {
+  const [action, section] = busy.split(":");
+  const title = p.sections.find((s) => s.key === section)?.title ?? "the section";
+  const known: Record<string, { label: string; hint?: string; usual: number }> = {
+    regen: { label: `Claude is rewriting ${title}…`, hint: "Only this section changes.", usual: 8 },
+    material: { label: "Claude is updating the proposal with what you added…", hint: "It reads the new information, then changes only what it affects.", usual: 20 },
+    retry: { label: "Claude is writing your draft…", usual: 10 },
+    send: { label: "Sending to the client…", hint: "Making the PDF, then handing the email over. Keep this page open.", usual: 6 },
+    save: { label: `Saving ${title}…`, usual: 2 },
+    ack: { label: "Recording your check…", usual: 2 },
+    submit: { label: "Submitting for approval…", usual: 2 },
+    approve: { label: "Approving…", usual: 2 },
+    changes: { label: "Sending your changes back to the salesperson…", usual: 2 },
+    recipient: { label: "Saving the recipient…", usual: 2 },
+    date: { label: "Saving the date…", usual: 2 },
+    question: { label: "Recording your answer…", usual: 2 },
+    revoke: { label: "Turning off the client link…", usual: 2 },
+    arrived: { label: "Recording that it arrived…", usual: 2 },
+    send_again: { label: "Allowing it to be sent again…", usual: 2 },
+  };
+  return known[action] ?? { label: "Working…", usual: 3 };
 }
 
 type Act = (key: string, title: string, url: string, method: string, body?: Record<string, unknown>) => Promise<boolean>;
@@ -516,6 +541,7 @@ function NewVersion({ id }: { id: string }) {
   return (
     <Card title="Client wants changes?">
       <p className="mb-2 text-xs text-stone-500">Makes a new draft from this one. It needs approval again. What the client already has stays as it is.</p>
+      {busy && <FloatingProgress label="Making a new version…" usual={3} />}
       {error && <div className="mb-2"><ErrorBox error={error} title="Couldn't start a new version" /></div>}
       <Button variant="secondary" busy={busy} onClick={start}>
         Start a new version
@@ -601,6 +627,7 @@ function DeleteDraft({ p }: { p: Proposal }) {
           <ErrorBox error={error} title="Couldn't delete it" />
         </div>
       )}
+      {busy && <FloatingProgress label="Deleting the draft…" usual={2} />}
       <Button variant="secondary" busy={busy} className="!border-red-300 !text-red-700 hover:!bg-red-50" onClick={remove}>
         Delete this proposal
       </Button>

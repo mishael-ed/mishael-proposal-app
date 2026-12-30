@@ -1,11 +1,21 @@
 "use client";
+import { startActivity } from "./activity";
 import type { ApiErrorBody, ProposalStatus } from "./types";
 
 export type ApiError = ApiErrorBody["error"];
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ApiError; status: number };
 
-/** fetch wrapper: always resolves, and always gives a readable error with code/step/run id. */
-export async function api<T>(url: string, init?: { method?: string; body?: unknown }): Promise<ApiResult<T>> {
+/** fetch wrapper: always resolves, and always gives a readable error with code/step/run id. `quiet` is for background checks. */
+export async function api<T>(url: string, init?: { method?: string; body?: unknown; quiet?: boolean }): Promise<ApiResult<T>> {
+  const done = init?.quiet ? null : startActivity();
+  try {
+    return await request<T>(url, init);
+  } finally {
+    done?.();
+  }
+}
+
+async function request<T>(url: string, init?: { method?: string; body?: unknown }): Promise<ApiResult<T>> {
   let res: Response;
   try {
     res = await fetch(url, {
