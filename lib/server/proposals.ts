@@ -473,7 +473,11 @@ async function findDetails(store: Store, runId: string, p: Proposal, material: s
   return { filled, skipped };
 }
 
-/** Records how an AI question was dealt with. It doesn't change what the client reads. */
+/**
+ * Records how an AI question was dealt with. A written reason is only a note. A new price or
+ * timeline sent with it (`change`) is checked like the intake and written into the proposal, in
+ * the same save as the answer, so one can't happen without the other.
+ */
 export async function answerQuestion(id: string, body: Record<string, unknown>, user: User) {
   requireSalesperson(user);
   const store = getStore();
@@ -482,16 +486,41 @@ export async function answerQuestion(id: string, body: Record<string, unknown>, 
   assertEditable(p);
   const question = typeof body.question === "string" ? body.question : "";
   if (!p.open_questions.includes(question)) throw new AppError("not_found", "That question isn't on this proposal.", 404);
-  const action = body.action === "resolved" || body.action === "dismissed" ? body.action : null;
-  const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 500) : "";
+
+  const change = body.change && typeof body.change === "object" ? (body.change as Record<string, unknown>) : null;
+  let patch: Partial<Proposal> = {};
+  let changed: string | null = null;
+  let action: QuestionAnswer["action"] | null = body.action === "resolved" || body.action === "dismissed" ? body.action : null;
+  let reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 500) : "";
+
+  if (change) {
+    const field = change.field === "estimated_pricing" || change.field === "proposed_timeline" ? change.field : null;
+    if (!field) throw new AppError("invalid_terms", "Only the price or the timeline can be changed this way.", 422);
+    const checked = validateIntake({ ...p.intake, [field]: change.value });
+    const value = checked.intake[field];
+    if (!value) throw new AppError("invalid_terms", "Type the value the proposal should show.", 422);
+    if (checked.errors[field]) throw new AppError("invalid_terms", checked.errors[field]!, 422);
+    const name = field === "estimated_pricing" ? "Price" : "Timeline";
+    action = "resolved";
+    if (value === p.intake[field]) reason = `${name} kept as "${value}"`;
+    else {
+      const key = field === "estimated_pricing" ? "pricing" : "timeline";
+      const intake = { ...p.intake, [field]: value };
+      const text = buildDeterministicSections(intake)[key];
+      const now = new Date().toISOString();
+      const sections = p.sections.map((s) => (s.key === key ? { ...makeSection(s.key, text, [], now), previous_content: s.content, edited_by_human: true } : s));
+      patch = { intake, sections, ...contentChangePatch(p) };
+      reason = changed = `${name} changed from "${p.intake[field] ?? "nothing"}" to "${value}"`;
+    }
+  }
   if (!action || reason.length < 3) throw new AppError("reason_required", "Say how it was resolved, or why it doesn't matter.", 422, { fields: { reason: "Required" } });
 
   const run = await Run.start(store, p.id, "answer_question", user.email);
   const answer: QuestionAnswer = { action, reason, by: user.name, at: new Date().toISOString() };
   const question_answers = { ...p.question_answers, [question]: answer };
-  const saved = await store.updateProposal(p.id, p.version, { question_answers });
+  const saved = await store.updateProposal(p.id, p.version, { ...patch, question_answers });
   if (!saved) throw await run.fail(conflict());
-  await run.succeed(`Question ${action}: "${question.slice(0, 120)}" (${reason})`);
+  await run.succeed(`${changed ? `${changed}. ` : ""}Question ${action}: "${question.slice(0, 120)}" (${reason})`);
   return saved;
 }
 

@@ -470,6 +470,15 @@ check("transcript: it generates with the price from the notes, and the log says 
 // ---- open questions from the AI are answered or dismissed with a reason
 let oq = (await call("POST", "/api/proposals", { intake: intake({ company_name: `Asks ${tag}`, proposed_timeline: "" }) })).json.proposal;
 const question = oq.open_questions[0];
+{
+  const before = oq.open_questions;
+  let c = await call("POST", `/api/proposals/${oq.id}/questions`, { question, change: { field: "estimated_pricing", value: "$12,000 fixed fee" }, expected_version: oq.version });
+  const q = c.json.proposal;
+  check("questions: a new price given in answer is written into the proposal", c.status === 200 && q.intake.estimated_pricing === "$12,000 fixed fee" && q.sections.find((s) => s.key === "pricing").content.includes("$12,000") && q.question_answers[question].action === "resolved" && before.length === q.open_questions.length);
+  oq = q;
+  c = await call("POST", `/api/proposals/${oq.id}/questions`, { question, change: { field: "estimated_pricing", value: "12000" }, expected_version: oq.version });
+  check("questions: a price with no currency is refused and nothing changes", c.status === 422);
+}
 r = await call("POST", `/api/proposals/${oq.id}/questions`, { question, action: "dismissed", reason: " ", ...ver(oq) });
 check("questions: dismissing needs a reason", !!question && r.status === 422);
 r = await call("POST", `/api/proposals/${oq.id}/questions`, { question, action: "dismissed", reason: "Client will confirm goals at kickoff", ...ver(oq) });

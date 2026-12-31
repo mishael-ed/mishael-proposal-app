@@ -239,7 +239,12 @@ function ProposalPage() {
               {p.open_questions.length > 0 && (
                 <>
                   <p className="text-xs font-semibold text-stone-700">Questions to clarify with the client</p>
-                  <Questions p={p} locked={locked} onAnswer={(question, action, reason) => act("question", "Couldn't record the answer", `/api/proposals/${p.id}/questions`, "POST", { question, action, reason })} />
+                  <Questions
+                    p={p}
+                    locked={locked}
+                    onAnswer={(question, action, reason) => act("question", "Couldn't record the answer", `/api/proposals/${p.id}/questions`, "POST", { question, action, reason })}
+                    onChange={(question, field, value) => act("question", "Couldn't change it", `/api/proposals/${p.id}/questions`, "POST", { question, change: { field, value } })}
+                  />
                 </>
               )}
               {p.supporting_material && (
